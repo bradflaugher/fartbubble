@@ -5,23 +5,25 @@ const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const CHIME = [72, 76, 79, 84, 88, 91, 96, 100]; // escalating chain-pop chimes
 
 export class AudioEngine {
-  constructor() {
+  constructor(opts = {}) {
     this.ctx = null;
     this.master = null;
     this.noiseBuf = null;
     this.muted = false;
+    this.onStateChange = opts.onStateChange || null;
   }
 
-  /** Create/resume the AudioContext. Must be called from a user gesture. */
+  /** Create/resume the AudioContext. Must be called from a real user gesture. */
   unlock() {
     if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
+      const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!AC) return false;
       try {
         this.ctx = new AC();
       } catch {
-        return;
+        return false;
       }
+      this.ctx.addEventListener?.('statechange', () => this.onStateChange?.(this.ctx.state));
       this.master = this.ctx.createGain();
       this.master.gain.value = this.muted ? 0 : 0.55;
       this.master.connect(this.ctx.destination);
@@ -30,7 +32,16 @@ export class AudioEngine {
       const data = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+      try {
+        const res = this.ctx.resume();
+        res?.then?.(() => this.onStateChange?.(this.ctx.state)).catch?.(() => {});
+      } catch {
+        /* resume blocked until next user gesture */
+      }
+    }
+    this.onStateChange?.(this.ctx.state);
+    return this.ctx.state === 'running';
   }
 
   setMuted(m) {

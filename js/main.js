@@ -30,7 +30,7 @@ function save() {
 const canvas = $('canvas');
 const safeProbe = $('safe');
 const renderer = new Renderer(canvas);
-const audio = new AudioEngine();
+const audio = new AudioEngine({ onStateChange: () => syncSoundUi() });
 const newSeed = () => (Math.random() * 0xffffffff) >>> 0;
 
 let mode = 'title'; // 'title' | 'play' | 'paused' | 'over'
@@ -108,9 +108,26 @@ function togglePalette() {
   save();
 }
 
+function isAudioSuspended() {
+  return !settings.muted && audio.ctx?.state !== 'running';
+}
+function unlockAudioFromGesture(e) {
+  if (e && e.isTrusted === false) return;
+  if (audio.ctx?.state !== 'running') audio.unlock();
+  syncSoundUi();
+}
+function syncSoundUi() {
+  const locked = mode === 'play' && isAudioSuspended();
+  const btn = $('btn-sound');
+  btn.classList.toggle('audio-locked', locked);
+  btn.setAttribute('aria-label', locked ? 'Enable sound (tap or press any key)' : 'Toggle sound');
+  btn.setAttribute('title', locked ? 'Audio paused by browser — tap or press a key to enable' : 'Sound (M)');
+  $('audio-hint').hidden = !locked;
+}
 function applySound() {
   audio.setMuted(settings.muted);
   setPressed('btn-sound', !settings.muted);
+  syncSoundUi();
 }
 function toggleSound() {
   settings.muted = !settings.muted;
@@ -188,10 +205,10 @@ function setMode(next) {
     const btns = overlayButtons();
     if (btns.length) setGamepadFocus(btns[0]);
   }
+  syncSoundUi();
 }
 
 function startGame() {
-  audio.unlock();
   game = new Game({ seed: newSeed(), auto: settings.auto, viewH, focus });
   renderer.fx.length = 0;
   renderer.tailsLive = false;
@@ -302,7 +319,6 @@ function activateGamepadFocus() {
 function pollGamepad(dt) {
   gpState = gamepad.poll(navigator.getGamepads?.(), dt);
   if (!gpState.connected) return;
-  if (gpState.anyPressed) audio.unlock();
   if (gpState.active) {
     const wasGamepad = document.body.classList.contains('gamepad');
     markGamepad();
@@ -361,7 +377,7 @@ function readInput() {
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  audio.unlock();
+  unlockAudioFromGesture(e);
   document.body.classList.remove('gamepad');
   clearGamepadFocus();
   const c = e.code;
@@ -481,9 +497,9 @@ bindPad('pad-auto', toggleAuto);
 
 function onClick(id, fn) {
   $(id).addEventListener('click', (e) => {
-    audio.unlock();
+    unlockAudioFromGesture(e);
     e.currentTarget.blur(); // keep Space/Enter for the game, not the focused button
-    fn();
+    fn(e);
   });
 }
 onClick('btn-play', startGame);
@@ -495,15 +511,21 @@ onClick('btn-pause', () => (mode === 'paused' ? resume() : pause()));
 onClick('btn-auto', toggleAuto);
 onClick('btn-auto-title', toggleAuto);
 onClick('btn-palette', togglePalette);
-onClick('btn-sound', toggleSound);
+$('btn-sound').addEventListener('click', (e) => {
+  const wasLocked = mode === 'play' && isAudioSuspended();
+  unlockAudioFromGesture(e);
+  e.currentTarget.blur();
+  if (!wasLocked) toggleSound();
+});
+onClick('audio-hint', () => {});
 onClick('btn-fullscreen', toggleFullscreen);
 onClick('btn-fullscreen-title', toggleFullscreen);
 document.addEventListener('contextmenu', (e) => {
   if (document.body.classList.contains('touch')) e.preventDefault();
 });
-// Browsers only allow audio to start from a completed gesture (release / click / key).
-for (const type of ['pointerup', 'touchend', 'click']) {
-  window.addEventListener(type, () => audio.unlock(), { passive: true });
+// Browsers only allow audio to start from a real user gesture (pointer / touch / click / key).
+for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) {
+  window.addEventListener(type, unlockAudioFromGesture, { passive: true });
 }
 
 window.addEventListener('pointerdown', clearGamepadFocus, { passive: true });
