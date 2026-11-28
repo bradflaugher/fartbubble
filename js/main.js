@@ -1,0 +1,438 @@
+// FART BUBBLE — boot, input (keyboard + touch), layout, fullscreen and the main loop.
+import { W, ZONES } from './world.js';
+import { Game, DT } from './game.js';
+import { Renderer } from './renderer.js';
+import { AudioEngine } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const STORE_KEY = 'fartbubble.v1';
+
+// ------------------------------------------------------------- settings
+const settings = { best: 0, dmg: false, muted: false, auto: false };
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+  if (Number.isFinite(saved.best)) settings.best = saved.best;
+  for (const k of ['dmg', 'muted', 'auto']) if (typeof saved[k] === 'boolean') settings[k] = saved[k];
+} catch {
+  /* private mode or corrupt data: defaults are fine */
+}
+function save() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(settings));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+// ---------------------------------------------------------------- state
+const canvas = $('canvas');
+const stage = $('stage');
+const renderer = new Renderer(canvas);
+const audio = new AudioEngine();
+const newSeed = () => (Math.random() * 0xffffffff) >>> 0;
+
+let mode = 'title'; // 'title' | 'play' | 'paused' | 'over'
+let game = null;
+let demo = new Game({ seed: newSeed(), demo: true, auto: true });
+let viewH = 216;
+
+const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+renderer.calm = motion.matches;
+motion.addEventListener?.('change', () => {
+  renderer.calm = motion.matches;
+});
+
+const coarse = window.matchMedia('(pointer: coarse)');
+function markTouch() {
+  if (document.body.classList.contains('touch')) return;
+  document.body.classList.add('touch');
+  layout();
+}
+if (coarse.matches) document.body.classList.add('touch');
+window.addEventListener('touchstart', markTouch, { passive: true, once: true });
+
+// --------------------------------------------------------------- layout
+function layout() {
+  const r = stage.getBoundingClientRect();
+  if (r.width < 10 || r.height < 10) return;
+  const targetH = clamp(r.height / 2.2, 176, 240);
+  let scale = Math.min(r.width / W, r.height / targetH);
+  // Desktop: snap to whole-number scaling for perfectly even pixels.
+  if (!document.body.classList.contains('touch') && scale >= 2) scale = Math.floor(scale);
+  viewH = clamp(Math.floor(r.height / scale), 144, 300);
+  const k = clamp(Math.round(scale * (window.devicePixelRatio || 1)), 1, 8);
+  renderer.resize(viewH, k);
+  canvas.style.width = `${Math.round(W * scale)}px`;
+  canvas.style.height = `${Math.round(viewH * scale)}px`;
+  demo.viewH = viewH;
+  if (game) game.viewH = viewH;
+}
+window.addEventListener('resize', layout);
+window.addEventListener('orientationchange', () => setTimeout(layout, 120));
+window.visualViewport?.addEventListener('resize', layout);
+
+// ------------------------------------------------------------ UI toggles
+function setPressed(id, on) {
+  $(id).setAttribute('aria-pressed', String(on));
+}
+
+function applyPalette() {
+  document.body.classList.toggle('dmg', settings.dmg);
+  renderer.setDmg(settings.dmg);
+  setPressed('btn-palette', settings.dmg);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', settings.dmg ? '#346856' : '#163024');
+}
+function togglePalette() {
+  settings.dmg = !settings.dmg;
+  applyPalette();
+  save();
+}
+
+function applySound() {
+  audio.setMuted(settings.muted);
+  setPressed('btn-sound', !settings.muted);
+}
+function toggleSound() {
+  settings.muted = !settings.muted;
+  applySound();
+  save();
+}
+
+function applyAuto() {
+  for (const id of ['btn-auto', 'btn-auto-title', 'pad-auto']) setPressed(id, settings.auto);
+  $('btn-auto-title').textContent = `AUTO-FART: ${settings.auto ? 'ON' : 'OFF'}`;
+}
+function toggleAuto() {
+  settings.auto = !settings.auto;
+  if (game) game.toggleAuto(settings.auto);
+  applyAuto();
+  save();
+}
+
+function beatPulse() {
+  for (const id of ['btn-auto', 'pad-auto']) {
+    const el = $(id);
+    el.classList.remove('beat');
+    void el.offsetWidth; // restart the CSS animation
+    el.classList.add('beat');
+  }
+}
+
+// ----------------------------------------------------------- fullscreen
+const fsRoot = document.documentElement;
+const fsRequest = fsRoot.requestFullscreen || fsRoot.webkitRequestFullscreen;
+const fsExit = document.exitFullscreen || document.webkitExitFullscreen;
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+
+function toggleFullscreen() {
+  if (!fsRequest) return;
+  try {
+    const res = fsElement() ? fsExit.call(document) : fsRequest.call(fsRoot, { navigationUI: 'hide' });
+    res?.catch?.(() => {});
+  } catch {
+    /* fullscreen refused */
+  }
+}
+function onFullscreenChange() {
+  const on = !!fsElement();
+  setPressed('btn-fullscreen', on);
+  $('btn-fullscreen-title').textContent = on ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
+  setTimeout(layout, 60);
+}
+if (fsRequest) {
+  $('btn-fullscreen').hidden = false;
+  $('btn-fullscreen-title').hidden = false;
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+}
+
+// ------------------------------------------------------------ game flow
+function showBest() {
+  const el = $('title-best');
+  el.hidden = settings.best <= 0;
+  el.textContent = `BEST ${settings.best}`;
+}
+
+function setMode(next) {
+  mode = next;
+  $('title').hidden = mode !== 'title';
+  $('pause').hidden = mode !== 'paused';
+  $('over').hidden = mode !== 'over';
+  $('btn-pause').hidden = mode !== 'play' && mode !== 'paused';
+  document.body.classList.toggle('playing', mode === 'play');
+  resetInput();
+}
+
+function startGame() {
+  audio.unlock();
+  game = new Game({ seed: newSeed(), auto: settings.auto, viewH });
+  renderer.fx.length = 0;
+  renderer.onEvent({ t: 'zone', index: 0, name: ZONES[0].name });
+  setMode('play');
+}
+
+function toTitle() {
+  game = null;
+  demo = new Game({ seed: newSeed(), demo: true, auto: true, viewH });
+  renderer.fx.length = 0;
+  renderer.banner = null;
+  showBest();
+  setMode('title');
+}
+
+function pause() {
+  if (mode === 'play') setMode('paused');
+}
+function resume() {
+  if (mode === 'paused') setMode('play');
+}
+
+function endGame() {
+  const newBest = game.score > settings.best;
+  if (newBest) {
+    settings.best = game.score;
+    save();
+  }
+  $('over-head').textContent = newBest ? 'NEW BEST!' : 'SLUDGED!';
+  $('over-score').textContent = String(game.score);
+  $('over-best').textContent = String(settings.best);
+  $('over-alt').textContent = `${game.altitude} M`;
+  $('over-chain').textContent = `${game.bestCombo}x`;
+  $('over-zone').textContent = `ZONE ${game.zone + 1}: ${game.zoneName}`;
+  setMode('over');
+}
+
+function handleEvent(e) {
+  audio.handle(e);
+  renderer.onEvent(e);
+  if (e.t === 'beat') beatPulse();
+  else if (e.t === 'hurt') navigator.vibrate?.(60);
+  else if (e.t === 'gameover') {
+    const ended = game;
+    setTimeout(() => {
+      if (game === ended && mode === 'play') endGame();
+    }, 1100);
+  }
+}
+
+// ---------------------------------------------------------------- input
+const held = new Set();
+const pad = { jump: false, fart: false };
+const joy = { x: 0, down: false, id: null, cx: 0, cy: 0 };
+const KEYS = {
+  left: ['ArrowLeft', 'KeyA'],
+  right: ['ArrowRight', 'KeyD'],
+  down: ['ArrowDown', 'KeyS'],
+  jump: ['Space', 'KeyW', 'ArrowUp', 'KeyZ'],
+  fart: ['KeyX', 'KeyJ', 'ShiftLeft', 'ShiftRight'],
+};
+const any = (codes) => codes.some((c) => held.has(c));
+
+function resetInput() {
+  held.clear();
+  pad.jump = false;
+  pad.fart = false;
+  releaseJoy();
+  for (const el of document.querySelectorAll('.pad.down')) el.classList.remove('down');
+}
+
+function readInput() {
+  let x = (any(KEYS.right) ? 1 : 0) - (any(KEYS.left) ? 1 : 0);
+  if (x === 0) x = joy.x;
+  return { x, jump: any(KEYS.jump) || pad.jump, fart: any(KEYS.fart) || pad.fart, down: any(KEYS.down) || joy.down };
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  audio.unlock();
+  const c = e.code;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(c)) e.preventDefault();
+  if (!e.repeat) {
+    if (c === 'KeyB' || c === 'KeyT') toggleAuto();
+    else if (c === 'KeyF') toggleFullscreen();
+    else if (c === 'KeyP') togglePalette();
+    else if (c === 'KeyM') toggleSound();
+    else if (c === 'Escape') {
+      if (mode === 'play') pause();
+      else if (mode === 'paused') resume();
+    } else if (c === 'Enter' || c === 'Space') {
+      if (mode === 'title' || mode === 'over') {
+        e.preventDefault();
+        startGame();
+        return; // don't let this press also count as a jump
+      }
+      if (mode === 'paused' && c === 'Enter') resume();
+    }
+  }
+  held.add(c);
+});
+window.addEventListener('keyup', (e) => held.delete(e.code));
+window.addEventListener('blur', () => {
+  held.clear();
+  pause();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause();
+});
+
+// Virtual joystick: the base re-centres under the thumb wherever it lands.
+const joyZone = $('joy');
+const joyBase = $('joy-base');
+const joyKnob = $('joy-knob');
+const JOY_R = 40;
+
+function releaseJoy() {
+  joy.id = null;
+  joy.x = 0;
+  joy.down = false;
+  joyZone.classList.remove('live');
+  joyBase.style.transform = '';
+  joyKnob.style.transform = '';
+}
+
+function moveJoy(e) {
+  let dx = e.clientX - joy.cx;
+  let dy = e.clientY - joy.cy;
+  const d = Math.hypot(dx, dy);
+  if (d > JOY_R) {
+    // Drag the base along so reversing direction is always instant.
+    const pull = d - JOY_R;
+    joy.cx += (dx / d) * pull;
+    joy.cy += (dy / d) * pull;
+    dx = (dx / d) * JOY_R;
+    dy = (dy / d) * JOY_R;
+    placeBase();
+  }
+  const nx = dx / JOY_R;
+  const mag = Math.abs(nx);
+  joy.x = mag < 0.2 ? 0 : Math.sign(nx) * Math.min(1, (mag - 0.2) / 0.45);
+  joy.down = dy / JOY_R > 0.6;
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+
+function placeBase() {
+  const r = joyZone.getBoundingClientRect();
+  const home = joyBase.offsetParent ? { x: joyBase.offsetLeft + joyBase.offsetWidth / 2, y: joyBase.offsetTop + joyBase.offsetHeight / 2 } : { x: r.width / 2, y: r.height / 2 };
+  joyBase.style.transform = `translate(${joy.cx - r.left - home.x}px, ${joy.cy - r.top - home.y}px)`;
+}
+
+joyZone.addEventListener('pointerdown', (e) => {
+  if (joy.id !== null) return;
+  e.preventDefault();
+  joy.id = e.pointerId;
+  joy.cx = e.clientX;
+  joy.cy = e.clientY;
+  joyZone.setPointerCapture?.(e.pointerId);
+  joyZone.classList.add('live');
+  placeBase();
+  moveJoy(e);
+});
+joyZone.addEventListener('pointermove', (e) => {
+  if (e.pointerId === joy.id) moveJoy(e);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  joyZone.addEventListener(type, (e) => {
+    if (e.pointerId === joy.id) releaseJoy();
+  });
+}
+
+function bindPad(id, onDown, onUp) {
+  const el = $(id);
+  const up = (e) => {
+    if (!el.classList.contains('down')) return;
+    e.preventDefault();
+    el.classList.remove('down');
+    onUp?.();
+  };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    el.setPointerCapture?.(e.pointerId);
+    el.classList.add('down');
+    navigator.vibrate?.(8);
+    onDown();
+  });
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('lostpointercapture', up);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+bindPad('pad-jump', () => (pad.jump = true), () => (pad.jump = false));
+bindPad('pad-fart', () => (pad.fart = true), () => (pad.fart = false));
+bindPad('pad-auto', toggleAuto);
+
+function onClick(id, fn) {
+  $(id).addEventListener('click', (e) => {
+    audio.unlock();
+    e.currentTarget.blur(); // keep Space/Enter for the game, not the focused button
+    fn();
+  });
+}
+onClick('btn-play', startGame);
+onClick('btn-again', startGame);
+onClick('btn-title', toTitle);
+onClick('btn-quit', toTitle);
+onClick('btn-resume', resume);
+onClick('btn-pause', () => (mode === 'paused' ? resume() : pause()));
+onClick('btn-auto', toggleAuto);
+onClick('btn-auto-title', toggleAuto);
+onClick('btn-palette', togglePalette);
+onClick('btn-sound', toggleSound);
+onClick('btn-fullscreen', toggleFullscreen);
+onClick('btn-fullscreen-title', toggleFullscreen);
+document.addEventListener('contextmenu', (e) => {
+  if (document.body.classList.contains('touch')) e.preventDefault();
+});
+// Browsers only allow audio to start from a completed gesture (release / click / key).
+for (const type of ['pointerup', 'touchend', 'click']) {
+  window.addEventListener(type, () => audio.unlock(), { passive: true });
+}
+
+// ----------------------------------------------- title-screen attract bot
+function botInput(g) {
+  const p = g.player;
+  let target = null;
+  for (const row of g.world.rows) {
+    if (row.y < p.y - 4) {
+      target = row.platforms[0];
+      break;
+    }
+  }
+  const dx = (target ? target.x + target.w / 2 : W / 2) - p.x;
+  const jump = p.onGround ? Math.abs(dx) < 36 && Math.floor(g.time * 30) % 2 === 0 : p.vy < 0;
+  return { x: Math.abs(dx) > 5 ? Math.sign(dx) : 0, jump, fart: false, down: false };
+}
+
+// ------------------------------------------------------------ main loop
+let last = performance.now();
+let acc = 0;
+
+function frame(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+  last = now;
+  const sim = mode === 'title' ? demo : game;
+  if (mode !== 'paused') {
+    acc += dt;
+    while (acc >= DT) {
+      acc -= DT;
+      if (mode === 'title') {
+        demo.step(botInput(demo));
+        for (const e of demo.drain()) if (e.t !== 'zone' && e.t !== 'gameover') renderer.onEvent(e);
+      } else {
+        game.step(readInput());
+        for (const e of game.drain()) handleEvent(e);
+      }
+    }
+    renderer.update(dt, sim);
+  }
+  renderer.draw(sim, { title: mode === 'title', best: settings.best });
+  requestAnimationFrame(frame);
+}
+
+applyPalette();
+applySound();
+applyAuto();
+showBest();
+setMode('title');
+layout();
+requestAnimationFrame(frame);

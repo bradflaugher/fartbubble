@@ -1,0 +1,80 @@
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://fartbubble.win
+    permissions:
+      contents: read
+      deployments: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify commit is latest main
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          HEAD_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [ "$HEAD_SHA" != "$GITHUB_SHA" ]; then
+            echo "Skipping stale deploy ($GITHUB_SHA != $HEAD_SHA)."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        if: steps.latest.outputs.deploy == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Run tests and lint
+        if: steps.latest.outputs.deploy == 'true'
+        run: |
+          npm ci
+          npm run lint
+          npm test
+
+      - name: Stage public files
+        if: steps.latest.outputs.deploy == 'true'
+        run: |
+          mkdir -p _site
+          cp index.html icon.svg manifest.webmanifest _headers _site/
+          cp -r css js _site/
+          VER="${GITHUB_SHA:0:8}"
+          sed -i "s|css/style\.css|css/style.css?v=${VER}|g; s|js/main\.js|js/main.js?v=${VER}|g" _site/index.html
+          sed -i -E "s|from '(\./[^']+\.js)'|from '\1?v=${VER}'|g" _site/js/*.js
+          test -f _site/index.html
+          test -f _site/_headers
+          test -f _site/js/main.js
+
+      - name: Publish to Cloudflare Pages
+        if: steps.latest.outputs.deploy == 'true'
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.146.0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.146.0'
+          command: pages deploy _site --project-name=fartbubble --branch=main

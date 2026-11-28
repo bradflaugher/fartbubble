@@ -1,0 +1,78 @@
+# FART BUBBLE
+
+An endless vertical Bubble-Bobble-style sewer climber for phone and browser, starring a
+gassy little ninja Sewer Pig. Live at **[fartbubble.win](https://fartbubble.win)**.
+
+Zero runtime dependencies: plain ES modules, one canvas, procedural pixel art and
+procedural Web Audio. No images, no fonts, no audio files, no CDNs.
+
+## How to play
+
+Puff shimmering fart bubbles. A bubble that touches an enemy traps it and floats it
+upward. Jump into (or stomp) a trapped bubble to pop it — every bubble nearby pops too,
+in a cascade worth **2x / 3x / 5x**. Land on your own empty bubbles to bounce higher
+(hold jump for a boost). Keep climbing: the sludge is rising, and it hurts.
+
+| | Desktop | Phone |
+|---|---|---|
+| Move | Arrows / `A` `D` | Virtual stick (left thumb) |
+| Jump | `Space` / `W` / `Up` / `Z` | **JUMP** |
+| Fart | `X` / `J` / `Shift` | **FART** |
+| Drop through a ledge | `Down` + jump | Stick down + **JUMP** |
+| Auto-Fart Beat Mode | `B` / `T` | **AUTO** |
+| Fullscreen | `F` | **FULL** |
+| Game Boy palette | `P` | **GB** |
+| Mute | `M` | **SND** |
+| Pause | `Esc` | **II** |
+
+**Auto-Fart Beat Mode** puffs bubbles for you on a syncopated funk pattern, with a
+chiptune bassline and a beat-pulse ring around the pig.
+
+**Enemies** arrive as you climb: Sewer Rat, Ooze Slime (40 m), Drain Bat (80 m),
+Pipe Turtle (200 m — bubbles bounce off its spinning shell) and Roach Bot (350 m — fast,
+jumps after you, escapes bubbles quickly). Leave anything trapped too long and it breaks
+free angry and faster.
+
+**Pickups** drop from popped enemies: Baked Beans (rapid mega-farts), Pizza Slice
+(+1 heart), Chili Pepper (invincible turbo fart-jet) and Golden Coins.
+
+**Zones** blend into each other with no loading and no levels: Drainpipe Shallows →
+Slime Works → Steam Tunnels → Toxic Reactor → Royal Cistern → Stratosphere Vent.
+
+## Develop
+
+```sh
+npm install      # dev tools only (eslint)
+npm start        # http://localhost:8080
+npm run lint
+npm test         # node:test unit tests
+```
+
+## Layout
+
+| File | Role |
+|---|---|
+| `js/world.js` | Seeded, deterministic endless row generation, zones, enemy schedule |
+| `js/game.js` | The whole simulation at a fixed 60 Hz step; emits events, touches no DOM |
+| `js/beat.js` | Auto-Fart beat clock and patterns |
+| `js/sprites.js` | 16x16 / 8x8 sprite grids, palettes (CGB + 4-shade DMG), bitmap fonts |
+| `js/renderer.js` | Canvas renderer, particles, HUD, zone palette blending |
+| `js/audio.js` | Web Audio synth: farts, boings, chain chimes, funk beat |
+| `js/main.js` | Input (keyboard, touch stick and pads), layout, fullscreen, main loop |
+| `css/style.css` | HUD, overlays, touch controls, safe-area insets |
+| `tests/` | World generation, trapping, chain-pop combos, beat timing, scoring and game over |
+
+`game.js`, `world.js`, `beat.js` and `sprites.js` are pure and run under Node, which is
+what the tests exercise. The renderer and audio engine only react to the event queue.
+
+## Deploy
+
+Pushing to `main` runs lint and tests, then publishes to Cloudflare Pages
+(`.github/workflows/deploy.yml`). The workflow appends a commit hash to `css/style.css`,
+`js/main.js` and every relative `from './x.js'` import for cache-busting, so keep module
+imports relative and single-quoted. `_headers` sets a strict CSP: no inline scripts and
+nothing loaded from other origins.
+
+## License
+
+See [LICENSE](LICENSE).

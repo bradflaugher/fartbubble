@@ -1,0 +1,395 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Game, TUNE, ENEMY, DT, comboMult } from '../js/game.js';
+import { W, PX_PER_M, ZONES } from '../js/world.js';
+
+/** A quiet arena: no generated enemies or pickups. */
+function arena(opts = {}) {
+  const g = new Game({ seed: 11, ...opts });
+  g.enemies.length = 0;
+  g.pickups.length = 0;
+  return g;
+}
+const run = (g, ticks, input = {}) => {
+  const events = [];
+  for (let i = 0; i < ticks; i++) {
+    g.step(input);
+    events.push(...g.drain());
+  }
+  return events;
+};
+const of = (events, t) => events.filter((e) => e.t === t);
+function trapped(g, x, y, type = 'rat') {
+  const b = g.addBubble(x, y);
+  g.trap(b, g.addEnemy(type, x, y));
+  return b;
+}
+
+test('a new game starts on the floor with full hearts', () => {
+  const g = new Game({ seed: 1 });
+  assert.equal(g.state, 'play');
+  assert.equal(g.player.hearts, TUNE.HEARTS);
+  assert.equal(g.score, 0);
+  run(g, 30);
+  assert.equal(g.player.y, 0);
+  assert.equal(g.player.onGround, true);
+});
+
+test('jumping: buffered presses, coyote time and variable height', () => {
+  const g = arena();
+  run(g, 5);
+  const ev = run(g, 1, { jump: true });
+  assert.equal(of(ev, 'jump').length, 1);
+  assert.ok(g.player.vy < 0);
+
+  // Holding rises higher than tapping.
+  const peak = (hold) => {
+    const a = arena();
+    run(a, 5);
+    let top = 0;
+    for (let i = 0; i < 80; i++) {
+      a.step({ jump: i < hold });
+      top = Math.min(top, a.player.y);
+    }
+    return -top;
+  };
+  assert.ok(peak(60) > peak(3) + 8);
+  assert.ok(peak(60) > 26, 'a full jump clears one platform row');
+
+  // Coyote time: walk off a ledge, then jump a few frames late.
+  const c = arena();
+  c.player.y = -200;
+  c.player.onGround = false;
+  c.player.coyote = TUNE.COYOTE;
+  c.player.vy = 0;
+  run(c, 3);
+  assert.equal(of(run(c, 1, { jump: true }), 'jump').length, 1);
+});
+
+test('a fart bubble shoots forward, then floats upward', () => {
+  const g = arena();
+  run(g, 2);
+  const ev = run(g, 1, { fart: true });
+  assert.equal(of(ev, 'fart').length, 1);
+  assert.equal(g.bubbles.length, 1);
+  const b = g.bubbles[0];
+  const x0 = b.x;
+  const y0 = b.y;
+  run(g, Math.ceil(TUNE.SHOOT_T / DT) + 2);
+  assert.ok(b.x > x0 + 20, 'travelled forward');
+  const y1 = b.y;
+  run(g, 30);
+  assert.ok(b.y < y1 && y1 <= y0, 'now rising');
+  // Holding fart respects the cooldown.
+  const held = arena();
+  const n = of(run(held, 60, { fart: true }), 'fart').length;
+  assert.ok(n >= 3 && n <= Math.ceil(1 / TUNE.FART_CD) + 1);
+});
+
+test('a fart bubble traps an enemy, which floats up wiggling inside', () => {
+  const g = arena();
+  const rat = g.addEnemy('rat', g.player.x + 34, 0);
+  rat.dir = -1;
+  const ev = run(g, 40, { fart: true });
+  assert.equal(of(ev, 'trap').length, 1);
+  assert.equal(g.enemies.length, 0);
+  const b = g.bubbles.find((x) => x.enemy);
+  assert.equal(b.enemy.type, 'rat');
+  assert.equal(b.r, TUNE.TRAP_R);
+  const y = b.y;
+  g.player.x = 140; // step away so we do not pop it
+  g.bubbles = [b];
+  run(g, 60);
+  assert.ok(b.y < y, 'trapped bubble drifts upward');
+});
+
+test('an ignored trapped enemy breaks free angry and faster', () => {
+  const g = arena();
+  g.player.x = 140;
+  trapped(g, 30, -80, 'rat');
+  const ev = run(g, Math.ceil(ENEMY.rat.trap / DT) + 5);
+  assert.equal(of(ev, 'breakfree').length, 1);
+  assert.equal(g.bubbles.length, 0);
+  assert.equal(g.enemies.length, 1);
+  assert.equal(g.enemies[0].angry, true);
+
+  // Angry rats cover more ground than calm ones.
+  const dist = (angry) => {
+    const a = arena();
+    a.player.x = 20;
+    const e = a.addEnemy('rat', 80, 0, angry);
+    e.dir = 1;
+    run(a, 30);
+    return Math.abs(e.x - 80);
+  };
+  assert.ok(dist(true) > dist(false) * 1.3);
+});
+
+test('a shelled turtle deflects bubbles', () => {
+  const g = arena();
+  g.player.x = 20;
+  const t = g.addEnemy('turtle', 80, 0);
+  t.active = true;
+  t.shell = 5;
+  g.addBubble(80, -6);
+  const ev = run(g, 2);
+  assert.equal(of(ev, 'clink').length, 1);
+  assert.equal(g.enemies.length, 1);
+  assert.equal(g.bubbles.length, 0);
+});
+
+test('comboMult gives 1x, 2x, 3x then 5x', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 9].map(comboMult), [1, 2, 3, 5, 5, 5]);
+});
+
+test('popping a trapped bubble chain-pops neighbours with rising multipliers', () => {
+  const g = arena();
+  g.player.x = 140;
+  const first = trapped(g, 30, -100);
+  trapped(g, 30 + 22, -100);
+  trapped(g, 30 + 44, -100);
+  const far = trapped(g, 30, -100 - TUNE.CHAIN_R * 3); // out of range
+  g.pop(first);
+  const ev = run(g, 30);
+  const pops = of(ev, 'pop');
+  assert.deepEqual(pops.map((e) => e.mult), [1, 2, 3]);
+  assert.deepEqual(pops.map((e) => e.pts), [100, 200, 300]);
+  assert.equal(g.score, 600);
+  assert.equal(g.bestCombo, 3);
+  assert.deepEqual(g.bubbles, [far]);
+  assert.equal(g.pickups.length, 3, 'each popped enemy drops a pickup');
+  for (const k of g.pickups) assert.ok(['coin', 'beans', 'pizza', 'chili'].includes(k.kind));
+  // The cascade is staggered, not instantaneous.
+  assert.equal(of(run(arenaWithChain(), 1), 'pop').length, 1);
+
+  // The combo expires after the window.
+  run(g, Math.ceil(TUNE.COMBO_WINDOW / DT) + 2);
+  assert.equal(g.combo, 0);
+});
+
+function arenaWithChain() {
+  const g = arena();
+  g.player.x = 140;
+  const first = trapped(g, 30, -100);
+  trapped(g, 52, -100);
+  g.pop(first);
+  return g;
+}
+
+test('a long cascade reaches the 5x multiplier through empty bubbles too', () => {
+  const g = arena();
+  g.player.x = 140;
+  const first = trapped(g, 20, -120, 'slime');
+  g.addBubble(42, -120); // an empty bubble carries the chain onward
+  trapped(g, 64, -120, 'slime');
+  trapped(g, 86, -120, 'slime');
+  trapped(g, 108, -120, 'slime');
+  g.pop(first);
+  const pops = of(run(g, 60), 'pop').filter((e) => e.enemy);
+  assert.deepEqual(pops.map((e) => e.mult), [1, 2, 3, 5]);
+  assert.equal(g.score, 150 * (1 + 2 + 3 + 5));
+  assert.equal(g.bubbles.length, 0);
+});
+
+test('stomping a trapped bubble pops it and bounces the pig', () => {
+  const g = arena();
+  const b = trapped(g, g.player.x, -60, 'bat');
+  Object.assign(g.player, { y: b.y - b.r - 1, vy: 120, onGround: false });
+  const ev = run(g, 3);
+  assert.equal(of(ev, 'pop').length, 1);
+  assert.equal(of(ev, 'bounce').length, 1);
+  assert.ok(g.player.vy < 0);
+  assert.equal(of(ev, 'pop')[0].pts, ENEMY.bat.score);
+});
+
+test('the pig can ride its own bubbles, with a boost while holding jump', () => {
+  const drop = (input) => {
+    const g = arena();
+    const b = g.addBubble(g.player.x, -50);
+    Object.assign(g.player, { y: b.y - b.r - 2, vy: 100, onGround: false });
+    g.prevJump = true; // already holding: no fresh jump press
+    const ev = run(g, 4, input);
+    return { g, b, ev };
+  };
+  const plain = drop({});
+  assert.equal(of(plain.ev, 'bounce').length, 1);
+  assert.ok(plain.g.player.vy < -TUNE.BOUNCE * 0.8);
+  assert.equal(plain.g.bubbles.length, 1, 'bubble survives the first bounce');
+  const boosted = drop({ jump: true });
+  assert.equal(of(boosted.ev, 'bounce')[0].boost, true);
+  assert.ok(boosted.g.player.vy < plain.g.player.vy);
+});
+
+test('auto-fart beat mode puffs on the beat pattern', async () => {
+  const { FART_PATTERN } = await import('../js/beat.js');
+  const g = arena({ auto: true });
+  const ticks = Math.round((g.beat.stepDur * (FART_PATTERN.length - 0.5)) / DT);
+  const stamps = [];
+  let farts = 0;
+  for (let i = 0; i < ticks; i++) {
+    g.step({});
+    for (const e of g.drain()) {
+      if (e.t === 'beat') stamps.push({ time: g.time, step: e.step, puff: e.puff });
+      if (e.t === 'fart') {
+        farts += 1;
+        assert.equal(e.beat, true);
+      }
+    }
+  }
+  assert.deepEqual(stamps.map((s) => s.step), FART_PATTERN.map((_, i) => i));
+  assert.deepEqual(stamps.map((s) => (s.puff ? 1 : 0)), FART_PATTERN);
+  assert.equal(farts, FART_PATTERN.reduce((a, b) => a + b, 0));
+  for (let i = 1; i < stamps.length; i++) {
+    const gap = stamps[i].time - stamps[i - 1].time;
+    assert.ok(Math.abs(gap - g.beat.stepDur) <= DT + 1e-9, `step ${i} gap ${gap}`);
+  }
+  assert.ok(g.bubbles.length <= TUNE.MAX_BUBBLES);
+
+  // Off by default, and togglable mid-run.
+  const off = arena();
+  assert.equal(of(run(off, 120), 'beat').length, 0);
+  off.toggleAuto();
+  assert.equal(run(off, 1)[0].t, 'beat');
+  off.toggleAuto(false);
+  assert.equal(of(run(off, 120), 'beat').length, 0);
+});
+
+test('climbing scores altitude and announces new zones', () => {
+  const g = arena();
+  g.player.y = -10 * PX_PER_M - 4;
+  run(g, 1);
+  assert.equal(g.altitude, 10);
+  assert.equal(g.score, 10 * TUNE.M_SCORE);
+  // Dropping back down never loses score or altitude.
+  g.player.y = -5 * PX_PER_M;
+  run(g, 1);
+  assert.equal(g.altitude, 10);
+  assert.equal(g.score, 10 * TUNE.M_SCORE);
+
+  g.player.y = -ZONES[1].start * PX_PER_M - 4;
+  g.player.vy = 0;
+  const z = of(run(g, 1), 'zone');
+  assert.deepEqual(z.map((e) => [e.index, e.name]), [[1, ZONES[1].name]]);
+  assert.equal(g.zoneName, 'SLIME WORKS');
+});
+
+test('pickups: coin, pizza, beans and chili', () => {
+  const g = arena();
+  const give = (kind) => {
+    g.pickups.push({ kind, x: g.player.x, y: g.player.y, vx: 0, vy: 0, t: 0, fixed: false });
+    return of(run(g, 1), 'pickup');
+  };
+  assert.equal(give('coin')[0].pts, TUNE.COIN);
+  assert.equal(g.score, TUNE.COIN);
+
+  g.player.hearts = 2;
+  give('pizza');
+  assert.equal(g.player.hearts, 3);
+  g.player.hearts = TUNE.MAX_HEARTS;
+  assert.equal(give('pizza')[0].pts, TUNE.PIZZA_FULL);
+  assert.equal(g.player.hearts, TUNE.MAX_HEARTS);
+
+  give('beans');
+  assert.ok(g.player.beans > 0);
+  const rapid = of(run(g, 60, { fart: true }), 'fart');
+  assert.ok(rapid.length > 5 && rapid.every((e) => e.mega), 'beans mean rapid mega-farts');
+
+  const y = g.player.y;
+  give('chili');
+  run(g, 30);
+  assert.ok(g.player.y < y - 60, 'chili fart-jet rockets upward');
+  assert.ok(g.player.inv > 0);
+});
+
+test('enemies hurt, hearts run out, and the game ends with a final score', () => {
+  const g = arena();
+  g.score = 1234;
+  const hit = () => {
+    g.player.inv = 0;
+    g.enemies.length = 0;
+    const e = g.addEnemy('rat', g.player.x, g.player.y);
+    e.active = true;
+    return run(g, 1);
+  };
+  let ev = hit();
+  assert.equal(of(ev, 'hurt').length, 1);
+  assert.equal(g.player.hearts, TUNE.HEARTS - 1);
+  assert.ok(g.player.inv > 0);
+  // Invulnerability frames: an immediate second touch does nothing.
+  g.addEnemy('rat', g.player.x, g.player.y).active = true;
+  run(g, 1);
+  assert.equal(g.player.hearts, TUNE.HEARTS - 1);
+
+  hit();
+  ev = hit();
+  assert.equal(g.player.hearts, 0);
+  assert.equal(g.state, 'over');
+  assert.deepEqual(of(ev, 'gameover'), [{ t: 'gameover', score: 1234, altitude: 0, zone: 0 }]);
+
+  // A finished game is frozen.
+  const snap = JSON.stringify([g.player, g.score]);
+  assert.equal(run(g, 60, { x: 1, jump: true, fart: true }).length, 0);
+  assert.equal(JSON.stringify([g.player, g.score]), snap);
+});
+
+test('rising sludge applies pressure, burps the pig upward, and can end the run', () => {
+  const g = arena();
+  const y0 = g.sludgeY;
+  run(g, 60);
+  assert.equal(g.sludgeY, y0, 'sludge waits while the player gets their bearings');
+  g.player.y = -40 * PX_PER_M;
+  run(g, 1);
+  assert.ok(g.altitude >= 39 && g.sludgeY <= -g.altitude * PX_PER_M + TUNE.SLUDGE_LEASH, 'sludge is leashed to the best altitude');
+  const y1 = g.sludgeY;
+  run(g, 30);
+  assert.ok(g.sludgeY < y1, 'and keeps creeping up');
+
+  Object.assign(g.player, { y: g.sludgeY + 6, vy: 0, inv: 0 });
+  const ev = run(g, 1);
+  assert.equal(of(ev, 'splash').length, 1);
+  assert.equal(g.player.hearts, TUNE.HEARTS - 1);
+  assert.ok(g.player.vy < -200);
+
+  // Invulnerability frames do not protect against sludge, so idling is fatal.
+  Object.assign(g.player, { y: g.sludgeY + 6, vy: 0, inv: 1 });
+  run(g, 1);
+  assert.equal(g.player.hearts, TUNE.HEARTS - 2);
+
+  Object.assign(g.player, { y: g.sludgeY + 6, vy: 0 });
+  run(g, 1);
+  assert.equal(g.state, 'over');
+
+  // An idle pig is eventually sludged.
+  const idle = arena();
+  run(idle, 60 * 60);
+  assert.equal(idle.state, 'over');
+});
+
+test('the title-screen demo never dies or floods', () => {
+  const g = new Game({ seed: 4, demo: true, auto: true });
+  for (let i = 0; i < 5; i++) g.hurt(0);
+  assert.equal(g.player.hearts, TUNE.HEARTS);
+  run(g, 600, { x: 1 });
+  assert.equal(g.state, 'play');
+  assert.equal(g.sludgeY, TUNE.SLUDGE_START);
+});
+
+test('long random play stays sane (fuzz)', () => {
+  for (const seed of [1, 2, 3]) {
+    const g = new Game({ seed, auto: seed === 2 });
+    let r = seed * 7919;
+    const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    let input = {};
+    for (let i = 0; i < 6000 && g.state === 'play'; i++) {
+      if (i % 12 === 0) input = { x: Math.round(rnd() * 2 - 1), jump: rnd() < 0.6, fart: rnd() < 0.5, down: rnd() < 0.1 };
+      g.step(input);
+      g.drain();
+      const p = g.player;
+      assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y));
+      assert.ok(p.x >= 0 && p.x <= W);
+      assert.ok(g.bubbles.length <= TUNE.MAX_BUBBLES + 1);
+      assert.ok(g.world.rows.length < 80, 'old rows are pruned');
+    }
+    assert.ok(g.score >= 0 && Number.isInteger(g.score));
+  }
+});

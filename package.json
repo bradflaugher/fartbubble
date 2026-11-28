@@ -1,0 +1,16 @@
+{
+  "name": "fartbubble",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "FART BUBBLE — an endless vertical Bubble-Bobble-style sewer climber for phone and browser.",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "eslint": "^9.39.2",
+    "globals": "^16.0.0"
+  }
+}

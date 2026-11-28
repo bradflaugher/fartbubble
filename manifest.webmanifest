@@ -1,0 +1,17 @@
+{
+  "name": "FART BUBBLE",
+  "short_name": "Fart Bubble",
+  "description": "An endless vertical Bubble-Bobble-style sewer climber starring a gassy little sewer pig.",
+  "start_url": ".",
+  "display": "fullscreen",
+  "background_color": "#0d1a14",
+  "theme_color": "#163024",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

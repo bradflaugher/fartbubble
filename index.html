@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>FART BUBBLE — endless sewer bubble climber</title>
+  <meta name="description" content="A gassy little ninja sewer pig climbs an endless sewer by trapping enemies in fart bubbles, bouncing on them and chain-popping for combos. Free, no ads, phone and desktop.">
+  <meta name="theme-color" content="#163024">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="hud">
+      <span class="brand" aria-hidden="true">FART BUBBLE</span>
+      <div class="hud-btns">
+        <button class="hbtn" id="btn-auto" type="button" aria-pressed="false" aria-label="Auto-Fart Beat Mode" title="Auto-Fart Beat Mode (B)">AUTO</button>
+        <button class="hbtn" id="btn-palette" type="button" aria-pressed="false" aria-label="Toggle Game Boy green palette" title="Colour / Game Boy green (P)">GB</button>
+        <button class="hbtn" id="btn-sound" type="button" aria-pressed="true" aria-label="Toggle sound" title="Sound (M)">SND</button>
+        <button class="hbtn" id="btn-fullscreen" type="button" aria-pressed="false" aria-label="Toggle fullscreen" title="Fullscreen (F)" hidden>FULL</button>
+        <button class="hbtn" id="btn-pause" type="button" aria-label="Pause" title="Pause (Esc)" hidden>II</button>
+      </div>
+    </header>
+
+    <main id="stage">
+      <canvas id="canvas" aria-label="Fart Bubble game"></canvas>
+
+      <section id="title" class="overlay">
+        <div class="card">
+          <p class="tagline">Trap sewer pests in fart bubbles. Bounce on your own gas. Chain-pop for combos. Out-climb the sludge!</p>
+          <button class="big-btn" id="btn-play" type="button">PLAY</button>
+          <div class="row">
+            <button class="opt-btn" id="btn-auto-title" type="button" aria-pressed="false">AUTO-FART: OFF</button>
+            <button class="opt-btn" id="btn-fullscreen-title" type="button" hidden>FULLSCREEN</button>
+          </div>
+          <p class="best" id="title-best" hidden></p>
+          <p class="hint hint-touch">Stick to move &middot; JUMP &middot; FART &middot; AUTO puffs to the beat</p>
+          <p class="hint hint-keys">Arrows / WASD move &middot; Space / Z jump &middot; X / J / Shift fart<br>B auto-fart beat &middot; F fullscreen &middot; P Game Boy &middot; M mute &middot; Esc pause</p>
+        </div>
+      </section>
+
+      <section id="pause" class="overlay centered" hidden>
+        <div class="card">
+          <h2>PAUSED</h2>
+          <button class="big-btn" id="btn-resume" type="button">RESUME</button>
+          <div class="row">
+            <button class="opt-btn" id="btn-quit" type="button">TITLE SCREEN</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="over" class="overlay centered" hidden>
+        <div class="card">
+          <h2 id="over-head">SLUDGED!</h2>
+          <dl class="stats">
+            <div><dt>SCORE</dt><dd id="over-score">0</dd></div>
+            <div><dt>BEST</dt><dd id="over-best">0</dd></div>
+            <div><dt>CLIMB</dt><dd id="over-alt">0 M</dd></div>
+            <div><dt>CHAIN</dt><dd id="over-chain">0</dd></div>
+          </dl>
+          <p class="best" id="over-zone"></p>
+          <button class="big-btn" id="btn-again" type="button">PLAY AGAIN</button>
+          <div class="row">
+            <button class="opt-btn" id="btn-title" type="button">TITLE SCREEN</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="touch" aria-hidden="true">
+      <div id="joy">
+        <div id="joy-base"><div id="joy-knob"></div></div>
+      </div>
+      <div id="pads">
+        <button class="pad" id="pad-auto" type="button" tabindex="-1">AUTO</button>
+        <button class="pad" id="pad-fart" type="button" tabindex="-1">FART</button>
+        <button class="pad" id="pad-jump" type="button" tabindex="-1">JUMP</button>
+      </div>
+    </div>
+  </div>
+  <noscript>FART BUBBLE needs JavaScript to play.</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
