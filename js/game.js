@@ -166,8 +166,12 @@ export class Game {
     this.time += DT;
     if (this.state !== 'play') return;
     if (this.hitstop > 0) {
-      // Impact freeze: the world holds for a frame or two. Inputs pressed during the
-      // freeze are not lost because the previous-button state is left untouched.
+      // Impact freeze: the world holds for a frame or two, while newly pressed
+      // jump/fart taps are still buffered so quick taps during hitstop never drop.
+      if (input.jump && !this.prevJump) this.player.jumpBuf = TUNE.BUFFER;
+      if (input.fart && !this.prevFart) this.player.fartBuf = TUNE.FART_BUFFER;
+      this.prevJump = !!input.jump;
+      this.prevFart = !!input.fart;
       this.hitstop -= 1;
       return;
     }

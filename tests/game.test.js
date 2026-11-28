@@ -422,6 +422,17 @@ test('big chain pops and hits freeze the action for a few frames (hitstop)', () 
   assert.equal(h.hitstop, 0);
   assert.equal(of(run(h, 1, { jump: true }), 'jump').length, 1);
 
+  // Even a quick jump/fart tap that ends entirely inside the freeze is buffered.
+  const q = arena();
+  run(q, 5);
+  q.freeze(2);
+  assert.equal(run(q, 1, { jump: true, fart: true }).length, 0);
+  assert.equal(run(q, 1, {}).length, 0);
+  assert.equal(q.hitstop, 0);
+  const resumed = run(q, 1, {});
+  assert.equal(of(resumed, 'jump').length, 1);
+  assert.equal(of(resumed, 'fart').length, 1);
+
   // Getting hurt lands with a slightly longer freeze.
   const k = arena();
   k.hurt(0);
