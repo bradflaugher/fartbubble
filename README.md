@@ -34,17 +34,17 @@ upward. Jump into (or stomp) a trapped bubble to pop it — every bubble nearby 
 in a cascade worth **2x / 3x / 5x**. Land on your own empty bubbles to bounce higher
 (hold jump for a boost). Keep climbing: the sludge is rising, and it hurts.
 
-| | Desktop | Phone |
-|---|---|---|
-| Move | Arrows / `A` `D` | Virtual stick (left thumb) |
-| Jump | `Space` / `W` / `Up` / `Z` | **JUMP** |
-| Fart | `X` / `J` / `Shift` | **FART** |
-| Drop through a ledge | `Down` + jump | Stick down + **JUMP** |
-| Auto-Fart Beat Mode | `B` / `T` | **AUTO** |
-| Fullscreen | `F` | fullscreen icon |
-| Game Boy palette | `P` | Game Boy icon |
-| Mute | `M` | speaker icon |
-| Pause | `Esc` | pause icon |
+| | Desktop | Gamepad | Phone |
+|---|---|---|---|
+| Move | Arrows / `A` `D` | Left Stick / D-Pad | Virtual stick (left thumb) |
+| Jump | `Space` / `W` / `Up` / `Z` | `A` | **JUMP** |
+| Fart | `X` / `J` / `Shift` | `X` / `B` / `RT` | **FART** |
+| Drop through a ledge | `Down` + jump | Stick Down / D-Pad Down + `A` | Stick down + **JUMP** |
+| Auto-Fart Beat Mode | `B` / `T` | `Y` / `LB` | **AUTO** |
+| Fullscreen | `F` | — | fullscreen icon |
+| Game Boy palette | `P` | `Select` / `RB` | Game Boy icon |
+| Mute | `M` | — | speaker icon |
+| Pause / Resume | `Esc` | `Start` (`B` resumes) | pause icon |
 
 **Auto-Fart Beat Mode** puffs bubbles for you on a syncopated funk pattern, with a
 chiptune bassline and a beat-pulse ring around the pig.
@@ -80,11 +80,12 @@ npm test         # node:test unit tests
 | `js/renderer.js` | Canvas renderer: parallax sewer, flanking masonry, particles, HUD, zone palette blending |
 | `js/view.js` | Full-bleed view maths: whole-number pixel scale, shaft centring, camera focus |
 | `js/audio.js` | Web Audio synth: farts, boings, chain chimes, funk beat |
-| `js/main.js` | Input (keyboard, touch stick and pads), layout, fullscreen, main loop |
+| `js/gamepad.js` | Web Gamepad API polling: deadzone, D-pad/stick blending, edge triggers, menu repeat, rumble |
+| `js/main.js` | Input (keyboard, touch stick/pads, gamepad), layout, fullscreen, main loop |
 | `css/style.css` | Full-bleed canvas, floating HUD icons, overlays, floating touch controls, safe-area insets |
-| `tests/` | World generation, trapping, chain-pop combos, beat timing, scoring and game over |
+| `tests/` | World generation, trapping, chain-pop combos, beat timing, gamepad input, scoring and game over |
 
-`game.js`, `world.js`, `beat.js`, `view.js` and `sprites.js` are pure and run under Node, which is
+`game.js`, `world.js`, `beat.js`, `view.js`, `sprites.js` and `gamepad.js` are pure and run under Node, which is
 what the tests exercise. The renderer and audio engine only react to the event queue.
 
 ## Deploy

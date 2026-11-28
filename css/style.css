@@ -149,7 +149,7 @@ button {
 }
 .hbtn:hover { border-color: var(--edge); background: var(--glass-strong); }
 .hbtn:active { transform: translateY(2px); box-shadow: none; }
-.hbtn:focus-visible, .opt-btn:focus-visible, .big-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.hbtn:focus-visible, .opt-btn:focus-visible, .big-btn:focus-visible, .opt-btn.gp-focus, .big-btn.gp-focus { outline: 2px solid var(--text); outline-offset: 2px; }
 .hbtn[aria-pressed='true'] {
   color: var(--ink);
   background: var(--accent);
@@ -217,10 +217,12 @@ h2 {
 .tagline { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text); text-shadow: 1px 1px 0 var(--ink), 0 0 8px var(--ink); }
 .hint { margin: 0; font-size: 11px; line-height: 1.5; color: var(--dim); font-weight: 400; text-shadow: 1px 1px 0 var(--ink); }
 .best { margin: 0; font-size: 13px; color: var(--accent); letter-spacing: 1px; text-shadow: 1px 1px 0 var(--ink); }
-.hint-touch { display: none; }
+.hint-touch, .hint-gamepad { display: none; }
 body.touch .hint-touch { display: block; }
 body.touch .hint-keys { display: none; }
-@media (min-width: 480px) { .hint-keys { white-space: nowrap; } }
+body.gamepad .hint-gamepad { display: block; }
+body.gamepad .hint-keys, body.gamepad .hint-touch { display: none; }
+@media (min-width: 480px) { .hint-keys, .hint-gamepad { white-space: nowrap; } }
 
 .big-btn {
   display: flex;
