@@ -1,9 +1,10 @@
-// FART BUBBLE — boot, input (keyboard + touch), layout, fullscreen and the main loop.
+// FART BUBBLE — boot, input (keyboard + touch + gamepad), layout, fullscreen and the main loop.
 import { W, ZONES } from './world.js';
 import { Game, DT } from './game.js';
 import { Renderer } from './renderer.js';
 import { viewMetrics, cameraFocus } from './view.js';
 import { AudioEngine } from './audio.js';
+import { GamepadInput, rumble } from './gamepad.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'fartbubble.v1';
@@ -29,7 +30,7 @@ function save() {
 const canvas = $('canvas');
 const safeProbe = $('safe');
 const renderer = new Renderer(canvas);
-const audio = new AudioEngine();
+const audio = new AudioEngine({ onStateChange: () => syncSoundUi() });
 const newSeed = () => (Math.random() * 0xffffffff) >>> 0;
 
 let mode = 'title'; // 'title' | 'play' | 'paused' | 'over'
@@ -46,12 +47,23 @@ motion.addEventListener?.('change', () => {
 
 const coarse = window.matchMedia('(pointer: coarse)');
 function markTouch() {
-  if (document.body.classList.contains('touch')) return;
+  clearGamepadFocus();
+  if (document.body.classList.contains('touch') && !document.body.classList.contains('gamepad')) return;
+  document.body.classList.remove('gamepad');
   document.body.classList.add('touch');
   layout();
 }
+function markGamepad() {
+  if (document.body.classList.contains('gamepad') && !document.body.classList.contains('touch')) return;
+  document.body.classList.remove('touch');
+  document.body.classList.add('gamepad');
+  releaseJoy();
+  pad.jump = false;
+  pad.fart = false;
+  layout();
+}
 if (coarse.matches) document.body.classList.add('touch');
-window.addEventListener('touchstart', markTouch, { passive: true, once: true });
+window.addEventListener('touchstart', markTouch, { passive: true });
 
 // --------------------------------------------------------------- layout
 function layout() {
@@ -96,9 +108,26 @@ function togglePalette() {
   save();
 }
 
+function isAudioSuspended() {
+  return !settings.muted && audio.ctx?.state !== 'running';
+}
+function unlockAudioFromGesture(e) {
+  if (e && e.isTrusted === false) return;
+  if (audio.ctx?.state !== 'running') audio.unlock();
+  syncSoundUi();
+}
+function syncSoundUi() {
+  const locked = mode === 'play' && isAudioSuspended();
+  const btn = $('btn-sound');
+  btn.classList.toggle('audio-locked', locked);
+  btn.setAttribute('aria-label', locked ? 'Enable sound (tap or press any key)' : 'Toggle sound');
+  btn.setAttribute('title', locked ? 'Audio paused by browser — tap or press a key to enable' : 'Sound (M)');
+  $('audio-hint').hidden = !locked;
+}
 function applySound() {
   audio.setMuted(settings.muted);
   setPressed('btn-sound', !settings.muted);
+  syncSoundUi();
 }
 function toggleSound() {
   settings.muted = !settings.muted;
@@ -171,10 +200,15 @@ function setMode(next) {
   $('btn-pause').setAttribute('aria-label', mode === 'paused' ? 'Resume' : 'Pause');
   document.body.classList.toggle('playing', mode === 'play');
   resetInput();
+  clearGamepadFocus();
+  if (document.body.classList.contains('gamepad')) {
+    const btns = overlayButtons();
+    if (btns.length) setGamepadFocus(btns[0]);
+  }
+  syncSoundUi();
 }
 
 function startGame() {
-  audio.unlock();
   game = new Game({ seed: newSeed(), auto: settings.auto, viewH, focus });
   renderer.fx.length = 0;
   renderer.tailsLive = false;
@@ -218,8 +252,17 @@ function handleEvent(e) {
   audio.handle(e);
   renderer.onEvent(e);
   if (e.t === 'beat') beatPulse();
-  else if (e.t === 'hurt') navigator.vibrate?.(60);
-  else if (e.t === 'gameover') {
+  else if (e.t === 'hurt') {
+    navigator.vibrate?.(60);
+    if (gpState.gamepad) rumble(gpState.gamepad, { duration: 140, strong: 0.55, weak: 0.35 });
+  } else if (e.t === 'pop' && e.enemy && e.combo >= 2) {
+    if (gpState.gamepad) {
+      rumble(gpState.gamepad, e.combo >= 4
+        ? { duration: 130, strong: 0.45, weak: 0.6 }
+        : { duration: 80, strong: 0.22, weak: 0.35 });
+    }
+  } else if (e.t === 'gameover') {
+    if (gpState.gamepad) rumble(gpState.gamepad, { duration: 220, strong: 0.65, weak: 0.4 });
     const ended = game;
     setTimeout(() => {
       if (game === ended && mode === 'play') endGame();
@@ -231,6 +274,75 @@ function handleEvent(e) {
 const held = new Set();
 const pad = { jump: false, fart: false };
 const joy = { x: 0, down: false, id: null, cx: 0, cy: 0 };
+const gamepad = new GamepadInput();
+let gpState = gamepad.poll(null, 0);
+const OVERLAYS = { title: 'title', paused: 'pause', over: 'over' };
+let gpFocusEl = null;
+
+function overlayButtons() {
+  const id = OVERLAYS[mode];
+  if (!id) return [];
+  return [...$(id).querySelectorAll('button')].filter((b) => !b.hidden);
+}
+
+function clearGamepadFocus() {
+  if (gpFocusEl) {
+    gpFocusEl.classList.remove('gp-focus');
+    gpFocusEl = null;
+  }
+}
+
+function setGamepadFocus(el) {
+  clearGamepadFocus();
+  if (!el) return;
+  gpFocusEl = el;
+  gpFocusEl.classList.add('gp-focus');
+  gpFocusEl.focus({ preventScroll: true });
+}
+
+function moveGamepadFocus(dir) {
+  const btns = overlayButtons();
+  if (!btns.length) return;
+  const cur = gpFocusEl && btns.includes(gpFocusEl) ? btns.indexOf(gpFocusEl) : 0;
+  setGamepadFocus(btns[(cur + dir + btns.length) % btns.length]);
+}
+
+function activateGamepadFocus() {
+  const btns = overlayButtons();
+  if (!btns.length) return;
+  const target = gpFocusEl && btns.includes(gpFocusEl) ? gpFocusEl : btns[0];
+  const before = mode;
+  target.click();
+  if (mode === before && !target.hidden) setGamepadFocus(target);
+}
+
+function pollGamepad(dt) {
+  gpState = gamepad.poll(navigator.getGamepads?.(), dt);
+  if (!gpState.connected) return;
+  if (gpState.active) {
+    const wasGamepad = document.body.classList.contains('gamepad');
+    markGamepad();
+    if (!wasGamepad && OVERLAYS[mode] && !gpFocusEl) {
+      const btns = overlayButtons();
+      if (btns.length) setGamepadFocus(btns[0]);
+    }
+  }
+  const p = gpState.pressed;
+  if (p.toggleAuto) toggleAuto();
+  if (p.togglePalette) togglePalette();
+  if (p.pause) {
+    if (mode === 'play') pause();
+    else if (mode === 'paused') resume();
+    else if (mode === 'title' || mode === 'over') startGame();
+    return;
+  }
+  if (mode !== 'play') {
+    if (gpState.nav !== 0) moveGamepadFocus(gpState.nav);
+    if (p.confirm) activateGamepadFocus();
+    else if (p.back && mode === 'paused') resume();
+  }
+}
+
 const KEYS = {
   left: ['ArrowLeft', 'KeyA'],
   right: ['ArrowRight', 'KeyD'],
@@ -244,6 +356,9 @@ function resetInput() {
   held.clear();
   pad.jump = false;
   pad.fart = false;
+  gpState.jump = false;
+  gpState.fart = false;
+  gamepad.suppressButtons();
   releaseJoy();
   for (const el of document.querySelectorAll('.pad.down')) el.classList.remove('down');
 }
@@ -251,12 +366,20 @@ function resetInput() {
 function readInput() {
   let x = (any(KEYS.right) ? 1 : 0) - (any(KEYS.left) ? 1 : 0);
   if (x === 0) x = joy.x;
-  return { x, jump: any(KEYS.jump) || pad.jump, fart: any(KEYS.fart) || pad.fart, down: any(KEYS.down) || joy.down };
+  if (x === 0) x = gpState.x;
+  return {
+    x,
+    jump: any(KEYS.jump) || pad.jump || gpState.jump,
+    fart: any(KEYS.fart) || pad.fart || gpState.fart,
+    down: any(KEYS.down) || joy.down || gpState.down,
+  };
 }
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  audio.unlock();
+  unlockAudioFromGesture(e);
+  document.body.classList.remove('gamepad');
+  clearGamepadFocus();
   const c = e.code;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(c)) e.preventDefault();
   if (!e.repeat) {
@@ -374,9 +497,9 @@ bindPad('pad-auto', toggleAuto);
 
 function onClick(id, fn) {
   $(id).addEventListener('click', (e) => {
-    audio.unlock();
+    unlockAudioFromGesture(e);
     e.currentTarget.blur(); // keep Space/Enter for the game, not the focused button
-    fn();
+    fn(e);
   });
 }
 onClick('btn-play', startGame);
@@ -388,16 +511,24 @@ onClick('btn-pause', () => (mode === 'paused' ? resume() : pause()));
 onClick('btn-auto', toggleAuto);
 onClick('btn-auto-title', toggleAuto);
 onClick('btn-palette', togglePalette);
-onClick('btn-sound', toggleSound);
+$('btn-sound').addEventListener('click', (e) => {
+  const wasLocked = mode === 'play' && isAudioSuspended();
+  unlockAudioFromGesture(e);
+  e.currentTarget.blur();
+  if (!wasLocked) toggleSound();
+});
+onClick('audio-hint', () => {});
 onClick('btn-fullscreen', toggleFullscreen);
 onClick('btn-fullscreen-title', toggleFullscreen);
 document.addEventListener('contextmenu', (e) => {
   if (document.body.classList.contains('touch')) e.preventDefault();
 });
-// Browsers only allow audio to start from a completed gesture (release / click / key).
-for (const type of ['pointerup', 'touchend', 'click']) {
-  window.addEventListener(type, () => audio.unlock(), { passive: true });
+// Browsers only allow audio to start from a real user gesture (pointer / touch / click / key).
+for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) {
+  window.addEventListener(type, unlockAudioFromGesture, { passive: true });
 }
+
+window.addEventListener('pointerdown', clearGamepadFocus, { passive: true });
 
 // ----------------------------------------------- title-screen attract bot
 function botInput(g) {
@@ -421,6 +552,7 @@ let acc = 0;
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
+  pollGamepad(dt);
   const sim = mode === 'title' ? demo : game;
   if (mode !== 'paused') {
     acc += dt;
