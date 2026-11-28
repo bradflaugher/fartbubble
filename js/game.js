@@ -516,12 +516,23 @@ export class Game {
     let nx = e.x + e.dir * move * dt;
     if (nx < WALL + 6 || nx > W - WALL - 6) {
       nx = clamp(nx, WALL + 6, W - WALL - 6);
-      e.dir = -e.dir;
-    } else if (e.onGround && e.plat && move > 0 && (nx < e.plat.x + 2 || nx > e.plat.x + e.plat.w - 2)) {
-      const leap = edge === 'fall' || (edge === 'maybe' && this.rng() < 0.3);
-      if (!leap) {
-        nx = e.x;
+      if ((nx <= WALL + 6 && e.dir < 0) || (nx >= W - WALL - 6 && e.dir > 0)) {
         e.dir = -e.dir;
+      }
+      e.leaping = null;
+    } else if (e.onGround && e.plat && move > 0 && e.leaping !== e.plat) {
+      const leftEdge = Math.max(WALL + 6, e.plat.x + 2);
+      const rightEdge = Math.min(W - WALL - 6, e.plat.x + e.plat.w - 2);
+      const hitLeft = e.dir < 0 && nx < leftEdge;
+      const hitRight = e.dir > 0 && nx > rightEdge;
+      if ((hitLeft || hitRight) && leftEdge <= rightEdge) {
+        const leap = edge === 'fall' || (edge === 'maybe' && this.rng() < 0.3);
+        if (leap) {
+          e.leaping = e.plat;
+        } else {
+          nx = hitLeft ? leftEdge : rightEdge;
+          e.dir = -e.dir;
+        }
       }
     }
     e.x = nx;
@@ -539,6 +550,7 @@ export class Game {
         e.plat = pl;
       }
     }
+    if (!e.onGround || e.plat !== e.leaping) e.leaping = null;
   }
 
   hurt(fromX) {

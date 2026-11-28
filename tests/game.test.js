@@ -513,3 +513,55 @@ test('bubble riding is generous: near-misses and just-shot bubbles still bounce'
   e.dir = 1;
   assert.equal(of(run(t, 1), 'trap').length, 1);
 });
+
+test('walking enemies do not jitter or get stuck at platform edges', () => {
+  // Place a turtle on the outer landing overhang (outside plat.x + plat.w - 2,
+  // still caught by landing() margin) and verify it turns once and patrols cleanly.
+  const g = arena();
+  const plat = { x: 40, y: -60, w: 48, floor: false };
+  g.world.rows.push({ index: 2, y: plat.y, platforms: [plat], enemies: [] });
+
+  const turtle = g.addEnemy('turtle', plat.x + plat.w + 1, plat.y);
+  turtle.active = true;
+  turtle.onGround = true;
+  turtle.plat = plat;
+  turtle.dir = 1;
+  turtle.shellCd = 99;
+
+  let flips = 0;
+  let lastDir = turtle.dir;
+  for (let i = 0; i < 60; i++) {
+    g.step({});
+    g.drain();
+    if (turtle.dir !== lastDir) {
+      flips += 1;
+      lastDir = turtle.dir;
+    }
+  }
+  assert.ok(flips <= 2, `turtle should patrol cleanly without rapid edge jitter (got ${flips} flips)`);
+  assert.ok(turtle.x >= plat.x + 2 && turtle.x <= plat.x + plat.w - 2, 'turtle stays cleanly on platform');
+
+  // A rat that decides to leap off an edge commits cleanly instead of dithering.
+  const rGame = arena();
+  const rPlat = { x: 40, y: -60, w: 48, floor: false };
+  rGame.world.rows.push({ index: 2, y: rPlat.y, platforms: [rPlat], enemies: [] });
+  rGame.rng = () => 0.1; // always < 0.3 -> leap
+  const rat = rGame.addEnemy('rat', rPlat.x + rPlat.w - 2.5, rPlat.y);
+  rat.active = true;
+  rat.onGround = true;
+  rat.plat = rPlat;
+  rat.dir = 1;
+
+  let ratFlips = 0;
+  let ratDir = rat.dir;
+  for (let i = 0; i < 20; i++) {
+    rGame.step({});
+    rGame.drain();
+    if (rat.dir !== ratDir) {
+      ratFlips += 1;
+      ratDir = rat.dir;
+    }
+  }
+  assert.equal(ratFlips, 0, 'leaping rat walks straight off without reversing');
+  assert.equal(rat.onGround, false, 'leaping rat drops off the ledge');
+});
