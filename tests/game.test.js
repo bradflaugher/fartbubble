@@ -19,6 +19,10 @@ const run = (g, ticks, input = {}) => {
   return events;
 };
 const of = (events, t) => events.filter((e) => e.t === t);
+/** Skip any pending impact freeze so single-tick assertions stay exact. */
+const thaw = (g) => {
+  g.hitstop = 0;
+};
 function trapped(g, x, y, type = 'rat') {
   const b = g.addBubble(x, y);
   g.trap(b, g.addEnemy(type, x, y));
@@ -309,6 +313,7 @@ test('enemies hurt, hearts run out, and the game ends with a final score', () =>
     g.enemies.length = 0;
     const e = g.addEnemy('rat', g.player.x, g.player.y);
     e.active = true;
+    thaw(g);
     return run(g, 1);
   };
   let ev = hit();
@@ -317,6 +322,7 @@ test('enemies hurt, hearts run out, and the game ends with a final score', () =>
   assert.ok(g.player.inv > 0);
   // Invulnerability frames: an immediate second touch does nothing.
   g.addEnemy('rat', g.player.x, g.player.y).active = true;
+  thaw(g);
   run(g, 1);
   assert.equal(g.player.hearts, TUNE.HEARTS - 1);
 
@@ -352,10 +358,12 @@ test('rising sludge applies pressure, burps the pig upward, and can end the run'
 
   // Invulnerability frames do not protect against sludge, so idling is fatal.
   Object.assign(g.player, { y: g.sludgeY + 6, vy: 0, inv: 1 });
+  thaw(g);
   run(g, 1);
   assert.equal(g.player.hearts, TUNE.HEARTS - 2);
 
   Object.assign(g.player, { y: g.sludgeY + 6, vy: 0 });
+  thaw(g);
   run(g, 1);
   assert.equal(g.state, 'over');
 
@@ -392,4 +400,116 @@ test('long random play stays sane (fuzz)', () => {
     }
     assert.ok(g.score >= 0 && Number.isInteger(g.score));
   }
+});
+
+test('big chain pops and hits freeze the action for a few frames (hitstop)', () => {
+  const g = arenaWithChain();
+  run(g, 1); // first pop: combo 1, no freeze
+  assert.equal(g.hitstop, 0);
+  let pops = [];
+  for (let i = 0; i < 20 && !pops.length; i++) pops = of(run(g, 1), 'pop');
+  assert.deepEqual(pops.map((e) => e.mult), [2]);
+  assert.equal(g.hitstop, TUNE.HITSTOP_CHAIN, 'the 2x pop lands with a freeze');
+  assert.ok(TUNE.HITSTOP_CHAIN * DT >= 0.02 && TUNE.HITSTOP_CHAIN * DT <= 0.035, '20-35 ms');
+
+  // While frozen nothing moves, and a jump pressed mid-freeze still registers afterwards.
+  const h = arena();
+  run(h, 5);
+  h.freeze(2);
+  const y = h.player.y;
+  assert.equal(run(h, 2, { jump: true }).length, 0);
+  assert.equal(h.player.y, y);
+  assert.equal(h.hitstop, 0);
+  assert.equal(of(run(h, 1, { jump: true }), 'jump').length, 1);
+
+  // Even a quick jump/fart tap that ends entirely inside the freeze is buffered.
+  const q = arena();
+  run(q, 5);
+  q.freeze(2);
+  assert.equal(run(q, 1, { jump: true, fart: true }).length, 0);
+  assert.equal(run(q, 1, {}).length, 0);
+  assert.equal(q.hitstop, 0);
+  const resumed = run(q, 1, {});
+  assert.equal(of(resumed, 'jump').length, 1);
+  assert.equal(of(resumed, 'fart').length, 1);
+
+  // Getting hurt lands with a slightly longer freeze.
+  const k = arena();
+  k.hurt(0);
+  assert.equal(k.hitstop, TUNE.HITSTOP_HURT);
+});
+
+test('the camera keeps the pig centred, following both up and down', () => {
+  const g = arena({ viewH: 300 });
+  const mid = () => g.player.y - TUNE.PIG_MID - g.camY; // pig's distance from the top of the view
+  assert.equal(mid(), 150, 'starts dead centre');
+  let worst = 0;
+  const track = (ticks, input) => {
+    for (let i = 0; i < ticks; i++) {
+      g.step(typeof input === 'function' ? input(i) : input);
+      g.drain();
+      worst = Math.max(worst, Math.abs(mid() - 150));
+    }
+  };
+  track(240, (i) => ({ jump: i % 50 < 30, x: i % 100 < 50 ? 1 : -1 }));
+  // A long fall, then a chili rocket: the view follows in both directions.
+  Object.assign(g.player, { y: -400, vy: 0, onGround: false });
+  g.camY = g._camTarget();
+  track(120, {});
+  g.player.chili = TUNE.CHILI_T;
+  track(120, {});
+  assert.ok(worst < 300 * 0.16, `pig stays near the middle of the view (drifted ${worst.toFixed(1)}px)`);
+  run(g, 90);
+  assert.ok(Math.abs(mid() - 150) < 3, 'and settles back to centre');
+
+  // Portrait phones hold the pig a touch above centre, clear of the thumbs.
+  const p = arena({ viewH: 360, focus: 0.47 });
+  run(p, 60);
+  assert.ok(Math.abs(p.player.y - TUNE.PIG_MID - p.camY - 360 * 0.47) < 1);
+});
+
+test('farting feels snappy: buffered taps and momentum-carrying shots', () => {
+  // A tap during the cooldown fires as soon as the cooldown ends.
+  const g = arena();
+  run(g, 2);
+  run(g, 1, { fart: true });
+  const wait = Math.ceil((TUNE.FART_CD - TUNE.FART_BUFFER) / DT) + 2;
+  run(g, wait);
+  assert.equal(of(run(g, 1, { fart: true }), 'fart').length, 0, 'still cooling down');
+  assert.equal(of(run(g, Math.ceil(TUNE.FART_BUFFER / DT)), 'fart').length, 1, 'buffered tap fires');
+
+  // Running shots travel further than standing shots.
+  const reach = (x) => {
+    const a = arena();
+    a.player.x = 40;
+    run(a, 30, { x });
+    const x0 = a.player.x;
+    run(a, 1, { x, fart: true });
+    const b = a.bubbles[0];
+    run(a, Math.ceil(TUNE.SHOOT_T / DT), { x });
+    return b.x - x0;
+  };
+  assert.ok(reach(1) > reach(0) + 4);
+
+  // Fresh bubbles wobble like jelly, and settle again once they stall.
+  const j = arena();
+  run(j, 2);
+  run(j, 1, { fart: true });
+  assert.ok(j.bubbles[0].squash > 0.5);
+});
+
+test('bubble riding is generous: near-misses and just-shot bubbles still bounce', () => {
+  const g = arena();
+  const b = g.addBubble(g.player.x + TUNE.BUBBLE_R + TUNE.RIDE_REACH - 1, -50);
+  Object.assign(g.player, { y: b.y - b.r - 2, vy: 100, onGround: false });
+  g.prevJump = true;
+  assert.equal(of(run(g, 4), 'bounce').length, 1, 'clipping the edge of a bubble counts');
+
+  // Trapping reaches a little beyond the bubble's rim.
+  const t = arena();
+  const tb = t.addBubble(60, -40);
+  const e = t.addEnemy('rat', 60 + tb.r + TUNE.TRAP_REACH - 1, -34);
+  e.active = true;
+  e.dir = 1;
+  assert.equal(of(run(t, 1), 'trap').length, 1);
 });

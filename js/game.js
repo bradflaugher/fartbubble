@@ -9,14 +9,17 @@ export const TUNE = {
   GRAV: 560, MAX_FALL: 260, MOVE: 74, ACCEL_GROUND: 900, ACCEL_AIR: 560,
   JUMP: 208, JUMP_CUT: 70, COYOTE: 0.1, BUFFER: 0.12,
   BOUNCE: 215, BOUNCE_BOOST: 262, BOUNCES_PER_BUBBLE: 2,
-  FART_CD: 0.3, FART_CD_BEANS: 0.11, SHOOT_V: 170, SHOOT_T: 0.34,
+  APEX_V: 34, APEX_GRAV: 0.6, // floaty jump apex while the button is held
+  FART_CD: 0.26, FART_CD_BEANS: 0.11, FART_BUFFER: 0.12, SHOOT_V: 170, SHOOT_T: 0.34, SHOOT_INHERIT: 0.45,
   BUBBLE_R: 7, BUBBLE_R_MEGA: 9, BUBBLE_LIFE: 5.5, BUBBLE_RISE: 20,
-  TRAP_R: 9, TRAP_RISE: 9, TRAP_TIME: 7,
+  TRAP_R: 9, TRAP_RISE: 9, TRAP_TIME: 7, TRAP_REACH: 7, RIDE_REACH: 6,
   MAX_BUBBLES: 14, CHAIN_R: 30, CHAIN_DELAY: 0.09, COMBO_WINDOW: 1.6,
   HEARTS: 3, MAX_HEARTS: 5, INV: 1.6,
   BEANS_T: 8, CHILI_T: 2.2, CHILI_V: 250,
   SLUDGE_START: 70, SLUDGE_LEASH: 165, SLUDGE_SPEED: 5,
   COIN: 200, COIN_FLOAT: 50, PIZZA_FULL: 500, M_SCORE: 20,
+  HITSTOP_CHAIN: 2, HITSTOP_HURT: 3, // impact freeze, in 1/60 s ticks
+  CAM_RATE: 9, CAM_FOCUS: 0.5, PIG_MID: 8,
 };
 
 export const ENEMY = {
@@ -41,12 +44,14 @@ const LEFT = WALL + 5;
 const RIGHT = W - WALL - 5;
 
 export class Game {
-  /** @param {{seed?: number, auto?: boolean, demo?: boolean, viewH?: number}} [opts] */
+  /** @param {{seed?: number, auto?: boolean, demo?: boolean, viewH?: number, focus?: number}} [opts] */
   constructor(opts = {}) {
     this.seed = (opts.seed ?? 1) >>> 0;
     this.demo = !!opts.demo;
     this.auto = !!opts.auto;
     this.viewH = opts.viewH || 216;
+    // Fraction of the view height (from the top) where the camera holds the pig.
+    this.focus = opts.focus ?? TUNE.CAM_FOCUS;
     this.beat = new BeatClock();
     this.events = [];
     this.reset();
@@ -68,7 +73,7 @@ export class Game {
     this.player = {
       x: W / 2, y: 0, vx: 0, vy: 0, face: 1,
       onGround: true, plat: null, coyote: 0, jumpBuf: 0, jumping: false, airT: 0, dropT: 0,
-      hearts: TUNE.HEARTS, inv: 0, fartCd: 0, fartT: 0, beans: 0, chili: 0,
+      hearts: TUNE.HEARTS, inv: 0, fartCd: 0, fartT: 0, fartBuf: 0, beans: 0, chili: 0,
       squash: 0, celebrate: 0, holdJump: false,
     };
     this.bubbles = [];
@@ -76,8 +81,10 @@ export class Game {
     this.pickups = [];
     this.sludgeY = TUNE.SLUDGE_START;
     this.sludgeOn = false;
-    this.camY = 28 - this.viewH;
+    this.camY = this._camTarget();
+    this.hitstop = 0;
     this.prevJump = false;
+    this.prevFart = false;
     this.beat.reset();
     this.events.length = 0;
     this._grow();
@@ -133,7 +140,7 @@ export class Game {
       shootT: vx ? TUNE.SHOOT_T : 0,
       r: mega ? TUNE.BUBBLE_R_MEGA : TUNE.BUBBLE_R,
       age: 0, life: TUNE.BUBBLE_LIFE + (mega ? 1.5 : 0),
-      enemy: null, trapT: 0, popAt: -1, squash: 0, bounces: 0, mega,
+      enemy: null, trapT: 0, popAt: -1, squash: vx ? 1 : 0, bounces: 0, mega,
       seed: this.rng() * Math.PI * 2,
     };
     this.bubbles.push(b);
@@ -158,6 +165,16 @@ export class Game {
   step(input = {}) {
     this.time += DT;
     if (this.state !== 'play') return;
+    if (this.hitstop > 0) {
+      // Impact freeze: the world holds for a frame or two, while newly pressed
+      // jump/fart taps are still buffered so quick taps during hitstop never drop.
+      if (input.jump && !this.prevJump) this.player.jumpBuf = TUNE.BUFFER;
+      if (input.fart && !this.prevFart) this.player.fartBuf = TUNE.FART_BUFFER;
+      this.prevJump = !!input.jump;
+      this.prevFart = !!input.fart;
+      this.hitstop -= 1;
+      return;
+    }
     this._player(DT, input);
     if (this.auto) {
       for (const s of this.beat.advance(DT)) {
@@ -176,6 +193,16 @@ export class Game {
     }
     this._progress(DT);
     this.prevJump = !!input.jump;
+    this.prevFart = !!input.fart;
+  }
+
+  /** Freeze the simulation for `ticks` frames (never shortens a running freeze). */
+  freeze(ticks) {
+    this.hitstop = Math.max(this.hitstop, ticks);
+  }
+
+  _camTarget() {
+    return this.player.y - TUNE.PIG_MID - this.viewH * this.focus;
   }
 
   _player(dt, inp) {
@@ -183,7 +210,7 @@ export class Game {
     const jumpPressed = !!inp.jump && !this.prevJump;
     const ax = clamp(inp.x || 0, -1, 1);
     p.holdJump = !!inp.jump; // held jump boosts bubble bounces
-    for (const k of ['inv', 'fartCd', 'fartT', 'beans', 'chili', 'celebrate', 'dropT']) {
+    for (const k of ['inv', 'fartCd', 'fartT', 'fartBuf', 'beans', 'chili', 'celebrate', 'dropT']) {
       p[k] = Math.max(0, p[k] - dt);
     }
     p.squash *= Math.pow(0.0001, dt);
@@ -210,7 +237,11 @@ export class Game {
     if (p.vy >= 0) p.jumping = false;
 
     if (p.chili > 0) p.vy = -TUNE.CHILI_V;
-    else p.vy = Math.min(p.vy + TUNE.GRAV * dt, TUNE.MAX_FALL);
+    else {
+      // A touch of hang time at the top of a held jump makes landings easier to aim.
+      const hang = p.jumping && inp.jump && Math.abs(p.vy) < TUNE.APEX_V ? TUNE.APEX_GRAV : 1;
+      p.vy = Math.min(p.vy + TUNE.GRAV * hang * dt, TUNE.MAX_FALL);
+    }
 
     p.x += p.vx * dt;
     if (p.x < LEFT || p.x > RIGHT) {
@@ -237,7 +268,12 @@ export class Game {
     }
     p.airT = p.onGround ? 0 : p.airT + dt;
 
-    if (inp.fart && p.fartCd <= 0) this.fart(false);
+    // A tap just before the cooldown ends still fires the moment it can.
+    if (inp.fart && !this.prevFart) p.fartBuf = TUNE.FART_BUFFER;
+    if ((inp.fart || p.fartBuf > 0) && p.fartCd <= 0) {
+      p.fartBuf = 0;
+      this.fart(false);
+    }
   }
 
   /** Puff a fart bubble. `beat` farts ignore the manual cooldown. */
@@ -257,7 +293,8 @@ export class Game {
     }
     const b = this.addBubble(
       clamp(p.x + p.face * 7, LEFT, RIGHT), p.y - 7,
-      p.face * TUNE.SHOOT_V * (mega ? 1.3 : 1), mega,
+      // Running shots carry the pig's momentum, so farting on the move feels snappy.
+      p.face * TUNE.SHOOT_V * (mega ? 1.3 : 1) + (Math.sign(p.vx) === p.face ? p.vx * TUNE.SHOOT_INHERIT : 0), mega,
     );
     this.emit('fart', { x: p.x - p.face * 6, y: p.y - 4, dir: p.face, mega, beat });
     return b;
@@ -268,12 +305,13 @@ export class Game {
     for (let i = this.bubbles.length - 1; i >= 0; i--) {
       const b = this.bubbles[i];
       b.age += dt;
-      b.squash = Math.max(0, b.squash - dt * 4);
+      b.squash = Math.max(0, b.squash - dt * 3);
       if (b.shootT > 0) {
         b.shootT -= dt;
         b.x += b.vx * dt;
         b.vx *= 1 - 3.5 * dt;
         if (b.x < WALL + b.r || b.x > W - WALL - b.r) b.shootT = 0;
+        if (b.shootT <= 0) b.squash = Math.max(b.squash, 0.7); // jelly settle as it stalls
       } else {
         b.y -= (b.enemy ? TUNE.TRAP_RISE : TUNE.BUBBLE_RISE) * dt;
         b.x += Math.sin(b.age * 3 + b.seed) * 7 * dt;
@@ -299,7 +337,7 @@ export class Game {
         // Empty bubbles trap the first free enemy they touch.
         let hit = false;
         for (const e of this.enemies) {
-          if (Math.hypot(e.x - b.x, e.y - 6 - b.y) > b.r + 6) continue;
+          if (Math.hypot(e.x - b.x, e.y - 6 - b.y) > b.r + TUNE.TRAP_REACH) continue;
           if (e.type === 'turtle' && e.shell > 0) {
             this.bubbles.splice(i, 1);
             this.emit('clink', { x: b.x, y: b.y });
@@ -321,10 +359,11 @@ export class Game {
           if (p.vy > 0 && p.y <= b.y + 2) this._bounce(p.holdJump, b);
           this.pop(b);
         }
-      } else if (b.shootT <= 0 && p.vy > 0 && p.chili <= 0 && dx < b.r + 4 && p.y >= b.y - b.r - 3 && p.y <= b.y + 1) {
+      } else if (b.shootT <= TUNE.SHOOT_T * 0.5 && p.vy > 0 && p.chili <= 0 && dx < b.r + TUNE.RIDE_REACH && p.y >= b.y - b.r - 4 && p.y <= b.y + 2) {
         // Ride your own gas: land on top of a bubble to bounce higher.
         this._bounce(p.holdJump, b);
         b.bounces += 1;
+        b.shootT = 0;
         b.y += 3;
         b.squash = 1;
         if (b.bounces >= TUNE.BOUNCES_PER_BUBBLE) this.pop(b); // overworked bubbles burst
@@ -370,7 +409,10 @@ export class Game {
       const mult = comboMult(this.combo);
       const pts = ENEMY[b.enemy.type].score * (b.enemy.angry ? 2 : 1) * mult;
       this.score += pts;
-      if (this.combo >= 2) this.player.celebrate = 0.6;
+      if (this.combo >= 2) {
+        this.player.celebrate = 0.6;
+        this.freeze(TUNE.HITSTOP_CHAIN);
+      }
       this.emit('pop', { x: b.x, y: b.y, enemy: b.enemy.type, combo: this.combo, mult, pts });
       this._drop(b.x, b.y);
     } else {
@@ -507,6 +549,7 @@ export class Game {
     p.onGround = false;
     p.jumping = false;
     if (!this.demo) p.hearts -= 1;
+    this.freeze(TUNE.HITSTOP_HURT);
     this.emit('hurt', { x: p.x, y: p.y - 6, hearts: p.hearts });
     if (p.hearts <= 0) this.gameOver();
   }
@@ -596,14 +639,10 @@ export class Game {
           this.emit('splash', { x: p.x, y: this.sludgeY });
         }
       }
-    } else if (p.y > this.camY + this.viewH + 40) {
-      p.vy = -330;
     }
 
-    // Camera: smooth follow, never showing much below the sludge line.
-    const target = p.y - this.viewH * 0.6;
-    this.camY += (target - this.camY) * Math.min(1, 7 * dt);
-    this.camY = Math.min(this.camY, this.sludgeY + 26 - this.viewH, 28 - this.viewH);
+    // Camera: keep the pig centred, easing after it both up and down.
+    this.camY += (this._camTarget() - this.camY) * Math.min(1, TUNE.CAM_RATE * dt);
     this._grow();
     this.world.prune(Math.max(this.sludgeY, this.camY + this.viewH) + ROW_H * 3);
   }
