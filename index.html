@@ -15,71 +15,70 @@
 </head>
 <body>
   <div id="app">
+    <canvas id="canvas" aria-label="Fart Bubble game"></canvas>
+    <div id="safe" aria-hidden="true"></div>
+
     <header id="hud">
-      <span class="brand" aria-hidden="true">FART BUBBLE</span>
       <div class="hud-btns">
-        <button class="hbtn" id="btn-auto" type="button" aria-pressed="false" aria-label="Auto-Fart Beat Mode" title="Auto-Fart Beat Mode (B)">AUTO</button>
-        <button class="hbtn" id="btn-palette" type="button" aria-pressed="false" aria-label="Toggle Game Boy green palette" title="Colour / Game Boy green (P)">GB</button>
-        <button class="hbtn" id="btn-sound" type="button" aria-pressed="true" aria-label="Toggle sound" title="Sound (M)">SND</button>
-        <button class="hbtn" id="btn-fullscreen" type="button" aria-pressed="false" aria-label="Toggle fullscreen" title="Fullscreen (F)" hidden>FULL</button>
-        <button class="hbtn" id="btn-pause" type="button" aria-label="Pause" title="Pause (Esc)" hidden>II</button>
+        <button class="hbtn" id="btn-auto" type="button" aria-pressed="false" aria-label="Auto-Fart Beat Mode" title="Auto-Fart Beat Mode (B)"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 2h7v2H6zM6 4h1v7H6zM12 4h1v6h-1zM3 10h4v3H3zM4 9h2v5H4zM9 9h4v3H9zM10 8h2v5h-2z"/></svg></button>
+        <button class="hbtn" id="btn-palette" type="button" aria-pressed="false" aria-label="Toggle Game Boy green palette" title="Colour / Game Boy green (P)"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M4 1h8v14H4zM5 3h6v4H5zM6 9h1v1h1v1H7v1H6v-1H5v-1h1zM9 11h1v1H9zM10 9h1v1h-1z"/></svg></button>
+        <button class="hbtn" id="btn-sound" type="button" aria-pressed="true" aria-label="Toggle sound" title="Sound (M)"><svg class="ico when-on" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 6h3v4H2zM5 5h1v6H5zM6 4h1v8H6zM7 3h1v10H7zM10 6h1v4h-1zM12 4h1v8h-1zM11 3h1v1h-1zM11 12h1v1h-1z"/></svg><svg class="ico when-off" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 6h3v4H2zM5 5h1v6H5zM6 4h1v8H6zM7 3h1v10H7zM10 6h1v1h-1zM13 6h1v1h-1zM11 7h2v2h-2zM10 9h1v1h-1zM13 9h1v1h-1z"/></svg></button>
+        <button class="hbtn" id="btn-fullscreen" type="button" aria-pressed="false" aria-label="Toggle fullscreen" title="Fullscreen (F)" hidden><svg class="ico when-on" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 2h2v5H2V5h3zM9 2h2v3h3v2H9zM2 9h5v5H5v-3H2zM9 9h5v2h-3v3H9z"/></svg><svg class="ico when-off" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 2h5v2H4v3H2zM9 2h5v5h-2V4H9zM2 9h2v3h3v2H2zM12 9h2v5H9v-2h3z"/></svg></button>
+        <button class="hbtn" id="btn-pause" type="button" aria-pressed="false" aria-label="Pause" title="Pause (Esc)" hidden><svg class="ico when-on" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3h2v10H5zM7 4h2v8H7zM9 5h2v6H9zM11 6h1v4h-1zM12 7h1v2h-1z"/></svg><svg class="ico when-off" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg></button>
       </div>
     </header>
 
-    <main id="stage">
-      <canvas id="canvas" aria-label="Fart Bubble game"></canvas>
-
-      <section id="title" class="overlay">
-        <div class="card">
-          <p class="tagline">Trap sewer pests in fart bubbles. Bounce on your own gas. Chain-pop for combos. Out-climb the sludge!</p>
-          <button class="big-btn" id="btn-play" type="button">PLAY</button>
-          <div class="row">
-            <button class="opt-btn" id="btn-auto-title" type="button" aria-pressed="false">AUTO-FART: OFF</button>
-            <button class="opt-btn" id="btn-fullscreen-title" type="button" hidden>FULLSCREEN</button>
-          </div>
-          <p class="best" id="title-best" hidden></p>
-          <p class="hint hint-touch">Stick to move &middot; JUMP &middot; FART &middot; AUTO puffs to the beat</p>
-          <p class="hint hint-keys">Arrows / WASD move &middot; Space / Z jump &middot; X / J / Shift fart<br>B auto-fart beat &middot; F fullscreen &middot; P Game Boy &middot; M mute &middot; Esc pause</p>
+    <section id="title" class="overlay">
+      <div class="card">
+        <p class="tagline">Trap sewer pests in fart bubbles. Bounce on your own gas. Chain-pop for combos. Out-climb the sludge!</p>
+        <button class="big-btn" id="btn-play" type="button"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3h2v10H5zM7 4h2v8H7zM9 5h2v6H9zM11 6h1v4h-1zM12 7h1v2h-1z"/></svg><span>PLAY</span></button>
+        <div class="row">
+          <button class="opt-btn" id="btn-auto-title" type="button" aria-pressed="false"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 2h7v2H6zM6 4h1v7H6zM12 4h1v6h-1zM3 10h4v3H3zM4 9h2v5H4zM9 9h4v3H9zM10 8h2v5h-2z"/></svg><span>AUTO-FART: OFF</span></button>
+          <button class="opt-btn" id="btn-fullscreen-title" type="button" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 2h5v2H4v3H2zM9 2h5v5h-2V4H9zM2 9h2v3h3v2H2zM12 9h2v5H9v-2h3z"/></svg><span>FULLSCREEN</span></button>
         </div>
-      </section>
+        <p class="best" id="title-best" hidden></p>
+        <p class="hint hint-touch">Stick to move &middot; JUMP &middot; FART &middot; AUTO puffs to the beat</p>
+        <p class="hint hint-keys">Arrows / WASD move &middot; Space / Z jump &middot; X / J / Shift fart<br>B auto-fart beat &middot; F fullscreen &middot; P Game Boy &middot; M mute &middot; Esc pause</p>
+      </div>
+    </section>
 
-      <section id="pause" class="overlay centered" hidden>
-        <div class="card">
-          <h2>PAUSED</h2>
-          <button class="big-btn" id="btn-resume" type="button">RESUME</button>
-          <div class="row">
-            <button class="opt-btn" id="btn-quit" type="button">TITLE SCREEN</button>
-          </div>
+    <section id="pause" class="overlay centered" hidden>
+      <div class="card">
+        <h2>PAUSED</h2>
+        <button class="big-btn" id="btn-resume" type="button"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3h2v10H5zM7 4h2v8H7zM9 5h2v6H9zM11 6h1v4h-1zM12 7h1v2h-1z"/></svg><span>RESUME</span></button>
+        <div class="row">
+          <button class="opt-btn" id="btn-quit" type="button">TITLE SCREEN</button>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section id="over" class="overlay centered" hidden>
-        <div class="card">
-          <h2 id="over-head">SLUDGED!</h2>
-          <dl class="stats">
-            <div><dt>SCORE</dt><dd id="over-score">0</dd></div>
-            <div><dt>BEST</dt><dd id="over-best">0</dd></div>
-            <div><dt>CLIMB</dt><dd id="over-alt">0 M</dd></div>
-            <div><dt>CHAIN</dt><dd id="over-chain">0</dd></div>
-          </dl>
-          <p class="best" id="over-zone"></p>
-          <button class="big-btn" id="btn-again" type="button">PLAY AGAIN</button>
-          <div class="row">
-            <button class="opt-btn" id="btn-title" type="button">TITLE SCREEN</button>
-          </div>
+    <section id="over" class="overlay centered" hidden>
+      <div class="card">
+        <h2 id="over-head">SLUDGED!</h2>
+        <dl class="stats">
+          <div><dt>SCORE</dt><dd id="over-score">0</dd></div>
+          <div><dt>BEST</dt><dd id="over-best">0</dd></div>
+          <div><dt>CLIMB</dt><dd id="over-alt">0 M</dd></div>
+          <div><dt>CHAIN</dt><dd id="over-chain">0</dd></div>
+        </dl>
+        <p class="best" id="over-zone"></p>
+        <button class="big-btn" id="btn-again" type="button"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3h2v10H5zM7 4h2v8H7zM9 5h2v6H9zM11 6h1v4h-1zM12 7h1v2h-1z"/></svg><span>PLAY AGAIN</span></button>
+        <div class="row">
+          <button class="opt-btn" id="btn-title" type="button">TITLE SCREEN</button>
         </div>
-      </section>
-    </main>
+      </div>
+    </section>
 
     <div id="touch" aria-hidden="true">
       <div id="joy">
-        <div id="joy-base"><div id="joy-knob"></div></div>
+        <div id="joy-base">
+          <svg class="ico joy-l" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3h1v10H6V12H5v-1H4v-1H3V9H2V7h1V6h1V5h1V4h1z"/></svg><svg class="ico joy-r" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M9 3h1v1h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-1v1H9z"/></svg><svg class="ico joy-d" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 6h10v1h-1v1h-1v1h-1v1H9v1H7v-1H6V9H5V8H4V7H3z"/></svg>
+          <div id="joy-knob"></div>
+        </div>
       </div>
-      <div id="pads">
-        <button class="pad" id="pad-auto" type="button" tabindex="-1">AUTO</button>
-        <button class="pad" id="pad-fart" type="button" tabindex="-1">FART</button>
-        <button class="pad" id="pad-jump" type="button" tabindex="-1">JUMP</button>
-      </div>
+      <button class="pad" id="pad-auto" type="button" tabindex="-1"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 2h7v2H6zM6 4h1v7H6zM12 4h1v6h-1zM3 10h4v3H3zM4 9h2v5H4zM9 9h4v3H9zM10 8h2v5h-2z"/></svg><span>AUTO</span></button>
+      <button class="pad" id="pad-fart" type="button" tabindex="-1"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 4h4v1h2v1h2v1h1v4h-1v1h-2v1H5v-1H3v-1H2V7h1V6h1V5h1zM13 2h2v2h-2zM1 3h1v1H1z"/></svg><span>FART</span></button>
+      <button class="pad" id="pad-jump" type="button" tabindex="-1"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M7 2h2v1h1v1h1v1h1v1h1v2h-3v6H6V8H3V6h1V5h1V4h1V3h1z"/></svg><span>JUMP</span></button>
     </div>
   </div>
   <noscript>FART BUBBLE needs JavaScript to play.</noscript>

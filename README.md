@@ -1,10 +1,31 @@
 # FART BUBBLE
 
+<p align="center">
+  <a href="https://fartbubble.win">
+    <img src="docs/gameplay.gif" width="100%" alt="FART BUBBLE gameplay: a ninja-bandana Sewer Pig climbs an endless parallax sewer shaft, puffing iridescent fart bubbles to trap sewer pests, bouncing on gas, and toggling 4-shade Game Boy DMG green.">
+  </a>
+</p>
+
 An endless vertical Bubble-Bobble-style sewer climber for phone and browser, starring a
 gassy little ninja Sewer Pig. Live at **[fartbubble.win](https://fartbubble.win)**.
 
 Zero runtime dependencies: plain ES modules, one canvas, procedural pixel art and
 procedural Web Audio. No images, no fonts, no audio files, no CDNs.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/portrait.png" width="280" alt="FART BUBBLE on portrait phone: full-bleed sewer shaft, centered ninja Sewer Pig, and floating translucent touch controls">
+      <br><sub><b>Phone Portrait (Full Color)</b> — floating thumbstick, FART, JUMP &amp; AUTO</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/dmg.png" width="280" alt="FART BUBBLE in 4-shade 1989 Game Boy DMG Green palette">
+      <br><sub><b>1989 Game Boy DMG Green</b> — live 1-tap palette toggle</sub>
+    </td>
+  </tr>
+</table>
 
 ## How to play
 
@@ -20,10 +41,10 @@ in a cascade worth **2x / 3x / 5x**. Land on your own empty bubbles to bounce hi
 | Fart | `X` / `J` / `Shift` | **FART** |
 | Drop through a ledge | `Down` + jump | Stick down + **JUMP** |
 | Auto-Fart Beat Mode | `B` / `T` | **AUTO** |
-| Fullscreen | `F` | **FULL** |
-| Game Boy palette | `P` | **GB** |
-| Mute | `M` | **SND** |
-| Pause | `Esc` | **II** |
+| Fullscreen | `F` | fullscreen icon |
+| Game Boy palette | `P` | Game Boy icon |
+| Mute | `M` | speaker icon |
+| Pause | `Esc` | pause icon |
 
 **Auto-Fart Beat Mode** puffs bubbles for you on a syncopated funk pattern, with a
 chiptune bassline and a beat-pulse ring around the pig.
@@ -56,13 +77,14 @@ npm test         # node:test unit tests
 | `js/game.js` | The whole simulation at a fixed 60 Hz step; emits events, touches no DOM |
 | `js/beat.js` | Auto-Fart beat clock and patterns |
 | `js/sprites.js` | 16x16 / 8x8 sprite grids, palettes (CGB + 4-shade DMG), bitmap fonts |
-| `js/renderer.js` | Canvas renderer, particles, HUD, zone palette blending |
+| `js/renderer.js` | Canvas renderer: parallax sewer, flanking masonry, particles, HUD, zone palette blending |
+| `js/view.js` | Full-bleed view maths: whole-number pixel scale, shaft centring, camera focus |
 | `js/audio.js` | Web Audio synth: farts, boings, chain chimes, funk beat |
 | `js/main.js` | Input (keyboard, touch stick and pads), layout, fullscreen, main loop |
-| `css/style.css` | HUD, overlays, touch controls, safe-area insets |
+| `css/style.css` | Full-bleed canvas, floating HUD icons, overlays, floating touch controls, safe-area insets |
 | `tests/` | World generation, trapping, chain-pop combos, beat timing, scoring and game over |
 
-`game.js`, `world.js`, `beat.js` and `sprites.js` are pure and run under Node, which is
+`game.js`, `world.js`, `beat.js`, `view.js` and `sprites.js` are pure and run under Node, which is
 what the tests exercise. The renderer and audio engine only react to the event queue.
 
 ## Deploy

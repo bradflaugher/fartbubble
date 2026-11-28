@@ -2,10 +2,10 @@
 import { W, ZONES } from './world.js';
 import { Game, DT } from './game.js';
 import { Renderer } from './renderer.js';
+import { viewMetrics, cameraFocus } from './view.js';
 import { AudioEngine } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const STORE_KEY = 'fartbubble.v1';
 
 // ------------------------------------------------------------- settings
@@ -27,7 +27,7 @@ function save() {
 
 // ---------------------------------------------------------------- state
 const canvas = $('canvas');
-const stage = $('stage');
+const safeProbe = $('safe');
 const renderer = new Renderer(canvas);
 const audio = new AudioEngine();
 const newSeed = () => (Math.random() * 0xffffffff) >>> 0;
@@ -36,6 +36,7 @@ let mode = 'title'; // 'title' | 'play' | 'paused' | 'over'
 let game = null;
 let demo = new Game({ seed: newSeed(), demo: true, auto: true });
 let viewH = 216;
+let focus = 0.5;
 
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 renderer.calm = motion.matches;
@@ -54,19 +55,25 @@ window.addEventListener('touchstart', markTouch, { passive: true, once: true });
 
 // --------------------------------------------------------------- layout
 function layout() {
-  const r = stage.getBoundingClientRect();
+  // The canvas is full-bleed; its backing store matches the screen's device pixels and
+  // the game is drawn at a whole-number scale so the pixel art stays perfectly crisp.
+  const r = canvas.getBoundingClientRect();
   if (r.width < 10 || r.height < 10) return;
-  const targetH = clamp(r.height / 2.2, 176, 240);
-  let scale = Math.min(r.width / W, r.height / targetH);
-  // Desktop: snap to whole-number scaling for perfectly even pixels.
-  if (!document.body.classList.contains('touch') && scale >= 2) scale = Math.floor(scale);
-  viewH = clamp(Math.floor(r.height / scale), 144, 300);
-  const k = clamp(Math.round(scale * (window.devicePixelRatio || 1)), 1, 8);
-  renderer.resize(viewH, k);
-  canvas.style.width = `${Math.round(W * scale)}px`;
-  canvas.style.height = `${Math.round(viewH * scale)}px`;
-  demo.viewH = viewH;
-  if (game) game.viewH = viewH;
+  const dpr = window.devicePixelRatio || 1;
+  const m = viewMetrics(Math.round(r.width * dpr), Math.round(r.height * dpr));
+  const cs = getComputedStyle(safeProbe);
+  const toGame = (css) => Math.ceil(((parseFloat(css) || 0) * dpr) / m.k);
+  renderer.resize(Math.round(r.width * dpr), Math.round(r.height * dpr), m, {
+    t: toGame(cs.paddingTop),
+    l: toGame(cs.paddingLeft),
+  });
+  viewH = m.viewH;
+  focus = cameraFocus(r.height > r.width, document.body.classList.contains('touch'));
+  for (const g of [demo, game]) {
+    if (!g) continue;
+    g.viewH = viewH;
+    g.focus = focus;
+  }
 }
 window.addEventListener('resize', layout);
 window.addEventListener('orientationchange', () => setTimeout(layout, 120));
@@ -101,7 +108,7 @@ function toggleSound() {
 
 function applyAuto() {
   for (const id of ['btn-auto', 'btn-auto-title', 'pad-auto']) setPressed(id, settings.auto);
-  $('btn-auto-title').textContent = `AUTO-FART: ${settings.auto ? 'ON' : 'OFF'}`;
+  $('btn-auto-title').lastElementChild.textContent = `AUTO-FART: ${settings.auto ? 'ON' : 'OFF'}`;
 }
 function toggleAuto() {
   settings.auto = !settings.auto;
@@ -137,7 +144,7 @@ function toggleFullscreen() {
 function onFullscreenChange() {
   const on = !!fsElement();
   setPressed('btn-fullscreen', on);
-  $('btn-fullscreen-title').textContent = on ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
+  $('btn-fullscreen-title').lastElementChild.textContent = on ? 'EXIT FULLSCREEN' : 'FULLSCREEN';
   setTimeout(layout, 60);
 }
 if (fsRequest) {
@@ -160,22 +167,26 @@ function setMode(next) {
   $('pause').hidden = mode !== 'paused';
   $('over').hidden = mode !== 'over';
   $('btn-pause').hidden = mode !== 'play' && mode !== 'paused';
+  setPressed('btn-pause', mode === 'paused');
+  $('btn-pause').setAttribute('aria-label', mode === 'paused' ? 'Resume' : 'Pause');
   document.body.classList.toggle('playing', mode === 'play');
   resetInput();
 }
 
 function startGame() {
   audio.unlock();
-  game = new Game({ seed: newSeed(), auto: settings.auto, viewH });
+  game = new Game({ seed: newSeed(), auto: settings.auto, viewH, focus });
   renderer.fx.length = 0;
+  renderer.tailsLive = false;
   renderer.onEvent({ t: 'zone', index: 0, name: ZONES[0].name });
   setMode('play');
 }
 
 function toTitle() {
   game = null;
-  demo = new Game({ seed: newSeed(), demo: true, auto: true, viewH });
+  demo = new Game({ seed: newSeed(), demo: true, auto: true, viewH, focus });
   renderer.fx.length = 0;
+  renderer.tailsLive = false;
   renderer.banner = null;
   showBest();
   setMode('title');
