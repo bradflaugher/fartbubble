@@ -162,7 +162,7 @@ test('popping a trapped bubble chain-pops neighbours with rising multipliers', (
   assert.equal(g.bestCombo, 3);
   assert.deepEqual(g.bubbles, [far]);
   assert.equal(g.pickups.length, 3, 'each popped enemy drops a pickup');
-  for (const k of g.pickups) assert.ok(['coin', 'beans', 'pizza', 'chili'].includes(k.kind));
+  for (const k of g.pickups) assert.ok(['coin', 'beans', 'garlic', 'pizza', 'chili'].includes(k.kind));
   // The cascade is staggered, not instantaneous.
   assert.equal(of(run(arenaWithChain(), 1), 'pop').length, 1);
 
@@ -578,4 +578,100 @@ test('walking enemies do not jitter or get stuck at platform edges', () => {
   }
   assert.equal(ratFlips, 0, 'leaping rat walks straight off without reversing');
   assert.equal(rat.onGround, false, 'leaping rat drops off the ledge');
+});
+
+test('Baked Beans fire twin-spread bubbles, boost speed, and pierce turtle shells', () => {
+  const g = arena();
+  g.collect({ kind: 'beans', x: g.player.x, y: 0 });
+  const ev = run(g, 1, { fart: true });
+  assert.equal(of(ev, 'fart').length, 1);
+  assert.equal(g.bubbles.length, 2, 'twin-spread spawns 2 mega bubbles');
+  assert.ok(g.bubbles.every((b) => b.mega));
+  assert.ok(g.bubbles.some((b) => b.vy < 0), 'upper spread bubble angles upward');
+
+  // Speed boost while beans are active.
+  const plain = arena();
+  run(plain, 20, { x: 1 });
+  const boosted = arena();
+  boosted.collect({ kind: 'beans', x: boosted.player.x, y: 0 });
+  run(boosted, 20, { x: 1 });
+  assert.ok(boosted.player.x > plain.player.x + 2, 'beans increase horizontal move speed');
+
+  // Mega bean bubbles pierce spinning turtle shells instead of clinking off.
+  const tGame = arena();
+  tGame.player.x = 20;
+  const turtle = tGame.addEnemy('turtle', 80, 0);
+  turtle.active = true;
+  turtle.shell = 5;
+  tGame.addBubble(80, -6, 0, true);
+  const tev = run(tGame, 2);
+  assert.equal(of(tev, 'clink').length, 0);
+  assert.equal(of(tev, 'trap').length, 1);
+  assert.equal(tGame.enemies.length, 0);
+});
+
+test('Garlic triggers a Stink Nova that bubbles nearby enemies including shelled turtles', () => {
+  const g = arena();
+  g.player.x = 80;
+  g.player.y = 0;
+  const rat = g.addEnemy('rat', 100, 0);
+  const turtle = g.addEnemy('turtle', 60, 0);
+  turtle.shell = 4;
+  const far = g.addEnemy('bat', 80, -TUNE.NOVA_R - 30);
+  g.collect({ kind: 'garlic', x: 80, y: 0 });
+  const ev = g.drain();
+  const nova = of(ev, 'nova');
+  assert.equal(nova.length, 1);
+  assert.equal(nova[0].trapped, 2);
+  assert.equal(g.enemies.length, 1);
+  assert.equal(g.enemies[0], far, 'out-of-range enemy stays free');
+  assert.equal(g.bubbles.filter((b) => b.enemy).length, 2);
+  assert.ok(rat && turtle);
+});
+
+test('Chili Jet trails rising fart bubbles while rocketing upward', () => {
+  const g = arena();
+  g.collect({ kind: 'chili', x: g.player.x, y: 0 });
+  run(g, 30);
+  assert.ok(g.bubbles.length >= 1, 'chili jet leaves rising bubbles behind');
+});
+
+test('3x+ combo triggers a temporary Hype speed boost and zone rank scales agility & chain reach', () => {
+  const g = arena();
+  g.player.x = 140;
+  const first = trapped(g, 30, -100);
+  trapped(g, 52, -100);
+  trapped(g, 74, -100);
+  g.pop(first);
+  const ev = run(g, 30);
+  assert.equal(of(ev, 'hype').length, 1, '3x combo emits hype speed boost');
+  assert.ok(g.player.hype > 0);
+
+  // Higher zone grants faster movement speed.
+  const z0 = arena();
+  z0.zone = 0;
+  run(z0, 20, { x: 1 });
+  const z4 = arena();
+  z4.zone = 4;
+  run(z4, 20, { x: 1 });
+  assert.ok(z4.player.x > z0.player.x + 2, 'higher zone scales pig agility');
+
+  // Higher zone extends chain-pop reach beyond base CHAIN_R.
+  const c0 = arena();
+  c0.zone = 0;
+  c0.player.x = 140;
+  const a0 = trapped(c0, 30, -100);
+  trapped(c0, 30 + TUNE.CHAIN_R + 5, -100);
+  c0.pop(a0);
+  run(c0, 20);
+  assert.equal(c0.bubbles.length, 1, 'out of base CHAIN_R in zone 0');
+
+  const c4 = arena();
+  c4.zone = 4;
+  c4.player.x = 140;
+  const a4 = trapped(c4, 30, -100);
+  trapped(c4, 30 + TUNE.CHAIN_R + 5, -100);
+  c4.pop(a4);
+  run(c4, 20);
+  assert.equal(c4.bubbles.length, 0, 'zone 4 chain reach connects the wider gap');
 });

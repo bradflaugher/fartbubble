@@ -123,3 +123,20 @@ test('World generates lazily, prunes, and finds one-way landings', () => {
   world.prune(-ROW_H * 5);
   assert.equal(world.rows[0].i, 5);
 });
+
+test('swarm-countering world power-ups spawn from Zone 1 onward inside the shaft', () => {
+  const seen = new Set();
+  for (const seed of SEEDS) {
+    for (let i = 0; i < 400; i++) {
+      const row = genRow(seed, i);
+      const m = (i * ROW_H) / PX_PER_M;
+      if (zoneIndexAt(m) === 0) assert.equal(row.powerups.length, 0, 'no world power-ups in Zone 0');
+      for (const pu of row.powerups) {
+        assert.ok(['beans', 'garlic', 'chili'].includes(pu.kind));
+        assert.ok(pu.x > WALL && pu.x < W - WALL);
+        seen.add(pu.kind);
+      }
+    }
+  }
+  assert.deepEqual([...seen].sort(), ['beans', 'chili', 'garlic']);
+});

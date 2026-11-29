@@ -276,6 +276,16 @@ const SMALL = {
     'krrk....',
     '.kk.....',
   ],
+  garlic: [
+    '...kg...',
+    '..kglk..',
+    '.kkwckk.',
+    'kwcwcvwk',
+    'kwcwcvck',
+    'kccvcvck',
+    '.kcccck.',
+    '..kkkk..',
+  ],
   coin1: [
     '..kkkk..',
     '.kyyyyk.',
