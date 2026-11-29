@@ -208,7 +208,8 @@ export class Game {
   _player(dt, inp) {
     const p = this.player;
     const jumpPressed = !!inp.jump && !this.prevJump;
-    const holdingJump = !!inp.jump || this.auto;
+    const autoJump = this.auto && !this.demo;
+    const holdingJump = !!inp.jump || autoJump;
     const ax = clamp(inp.x || 0, -1, 1);
     p.holdJump = holdingJump; // held jump (or auto mode) boosts bubble bounces
     for (const k of ['inv', 'fartCd', 'fartT', 'fartBuf', 'beans', 'chili', 'celebrate', 'dropT']) {
@@ -220,7 +221,7 @@ export class Game {
 
     p.coyote = p.onGround ? TUNE.COYOTE : p.coyote - dt;
     p.jumpBuf = jumpPressed ? TUNE.BUFFER : p.jumpBuf - dt;
-    const autoTrigger = this.auto && p.onGround;
+    const autoTrigger = autoJump && p.onGround;
     if ((p.jumpBuf > 0 && p.coyote > 0) || autoTrigger) {
       p.jumpBuf = 0;
       p.coyote = 0;

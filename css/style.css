@@ -398,20 +398,21 @@ body.dmg #pad-jump { background: var(--glass); }
 }
 body.dmg #pad-fart { background: var(--glass); }
 #pad-fart.down { background: var(--accent); box-shadow: 0 0 24px var(--glow); }
-.hbtn-auto {
+.hbtn.hbtn-auto {
   width: auto;
   padding: 0 9px;
   gap: 5px;
   font-size: 11px;
   letter-spacing: 1px;
 }
-.hbtn-auto .ico { width: 14px; height: 14px; }
+.hbtn.hbtn-auto .ico { width: 14px; height: 14px; }
 body.auto .pad { display: none; }
 
 /* Phones held sideways (and other short screens): the title card slides to the
    right-hand side so the attract demo stays visible, and menus tighten up. */
 @media (orientation: landscape) and (max-height: 540px) {
   .hbtn { width: 34px; height: 34px; }
+  .hbtn.hbtn-auto { width: auto; padding: 0 8px; }
   .overlay { padding: calc(var(--sat) + 50px) calc(var(--sar) + 14px) calc(var(--sab) + 10px) calc(var(--sal) + 14px); }
   #title {
     align-items: flex-end;
@@ -427,20 +428,17 @@ body.auto .pad { display: none; }
   .hint { display: none !important; }
   .stats { grid-template-columns: repeat(4, 1fr); gap: 4px 12px; }
   .stats div { flex-direction: column; align-items: center; gap: 0; }
-  #joy { width: 40%; height: 78%; }
-  #joy-base { bottom: calc(var(--sab) + 18px); }
   #pad-jump { bottom: calc(var(--sab) + 16px); }
   #pad-fart { bottom: calc(var(--sab) + 34px); }
-  #pad-auto { bottom: calc(var(--sab) + 114px); }
 }
 
 @media (max-width: 380px) {
   .hbtn { width: 33px; height: 33px; }
+  .hbtn.hbtn-auto { width: auto; padding: 0 7px; gap: 4px; font-size: 10px; }
   .hud-btns { gap: 4px; }
-  #joy-base { width: 106px; height: 106px; left: calc(var(--sal) + 14px); }
+  #joy-base { width: 106px; height: 106px; margin: -53px 0 0 -53px; }
   #pad-jump { width: 80px; height: 80px; right: calc(var(--sar) + 12px); }
   #pad-fart { width: 72px; height: 72px; right: calc(var(--sar) + 98px); }
-  #pad-auto { right: calc(var(--sar) + 14px); bottom: calc(var(--sab) + 114px); }
 }
 
 @media (max-height: 420px) and (orientation: portrait) {
