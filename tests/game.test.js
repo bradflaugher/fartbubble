@@ -249,13 +249,27 @@ test('auto-fart beat mode puffs on the beat pattern', async () => {
   }
   assert.ok(g.bubbles.length <= TUNE.MAX_BUBBLES);
 
-  // Off by default, and togglable mid-run.
+  // Off by default, and togglable mid-run (auto mode both farts on the beat and auto-jumps).
   const off = arena();
   assert.equal(of(run(off, 120), 'beat').length, 0);
+  assert.equal(of(run(off, 20), 'jump').length, 0);
   off.toggleAuto();
-  assert.equal(run(off, 1)[0].t, 'beat');
+  const firstTick = run(off, 1);
+  assert.equal(of(firstTick, 'beat').length, 1);
+  assert.equal(of(firstTick, 'jump').length, 1, 'auto mode jumps automatically when grounded');
+  assert.ok(off.player.vy < 0 && off.player.holdJump, 'auto jump gives full arc & bubble bounce boost');
   off.toggleAuto(false);
   assert.equal(of(run(off, 120), 'beat').length, 0);
+
+  // Holding down on a one-way ledge in auto mode drops through instead of jumping.
+  const drop = arena();
+  const plat = { x: 40, y: -60, w: 60, floor: false };
+  drop.world.rows.push({ index: 2, y: plat.y, platforms: [plat], enemies: [] });
+  drop.toggleAuto(true);
+  Object.assign(drop.player, { x: 70, y: plat.y, vy: 0, onGround: true, plat });
+  const dropEv = run(drop, 1, { down: true });
+  assert.equal(of(dropEv, 'jump').length, 0, 'holding down drops instead of auto-jumping');
+  assert.ok(drop.player.dropT > 0, 'sets dropT to pass through ledge');
 });
 
 test('climbing scores altitude and announces new zones', () => {

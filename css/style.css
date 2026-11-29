@@ -398,25 +398,15 @@ body.dmg #pad-jump { background: var(--glass); }
 }
 body.dmg #pad-fart { background: var(--glass); }
 #pad-fart.down { background: var(--accent); box-shadow: 0 0 24px var(--glow); }
-#pad-auto {
-  right: calc(var(--sar) + 22px);
-  bottom: calc(var(--sab) + 124px);
-  flex-direction: row;
+.hbtn-auto {
+  width: auto;
+  padding: 0 9px;
   gap: 5px;
-  width: 76px;
-  height: 32px;
-  border-radius: 16px;
-  border-color: var(--edge-dim);
+  font-size: 11px;
+  letter-spacing: 1px;
 }
-#pad-auto .ico { width: 14px; height: 14px; }
-#pad-auto[aria-pressed='true'] {
-  color: var(--ink);
-  text-shadow: none;
-  background: var(--accent);
-  border-color: var(--text);
-  box-shadow: 0 0 16px var(--glow);
-}
-#pad-auto[aria-pressed='true'] .ico { filter: none; }
+.hbtn-auto .ico { width: 14px; height: 14px; }
+body.auto .pad { display: none; }
 
 /* Phones held sideways (and other short screens): the title card slides to the
    right-hand side so the attract demo stays visible, and menus tighten up. */

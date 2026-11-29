@@ -136,8 +136,14 @@ function toggleSound() {
 }
 
 function applyAuto() {
-  for (const id of ['btn-auto', 'btn-auto-title', 'pad-auto']) setPressed(id, settings.auto);
-  $('btn-auto-title').lastElementChild.textContent = `AUTO-FART: ${settings.auto ? 'ON' : 'OFF'}`;
+  for (const id of ['btn-auto', 'btn-auto-title']) setPressed(id, settings.auto);
+  $('btn-auto-title').lastElementChild.textContent = `AUTO MODE: ${settings.auto ? 'ON' : 'OFF'}`;
+  document.body.classList.toggle('auto', settings.auto);
+  if (settings.auto) {
+    pad.jump = false;
+    pad.fart = false;
+    for (const el of document.querySelectorAll('.pad.down')) el.classList.remove('down');
+  }
 }
 function toggleAuto() {
   settings.auto = !settings.auto;
@@ -147,12 +153,10 @@ function toggleAuto() {
 }
 
 function beatPulse() {
-  for (const id of ['btn-auto', 'pad-auto']) {
-    const el = $(id);
-    el.classList.remove('beat');
-    void el.offsetWidth; // restart the CSS animation
-    el.classList.add('beat');
-  }
+  const el = $('btn-auto');
+  el.classList.remove('beat');
+  void el.offsetWidth; // restart the CSS animation
+  el.classList.add('beat');
 }
 
 // ----------------------------------------------------------- fullscreen
@@ -500,7 +504,6 @@ function bindPad(id, onDown, onUp) {
 }
 bindPad('pad-jump', () => (pad.jump = true), () => (pad.jump = false));
 bindPad('pad-fart', () => (pad.fart = true), () => (pad.fart = false));
-bindPad('pad-auto', toggleAuto);
 
 function onClick(id, fn) {
   $(id).addEventListener('click', (e) => {

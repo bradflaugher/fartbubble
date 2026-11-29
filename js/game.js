@@ -208,8 +208,9 @@ export class Game {
   _player(dt, inp) {
     const p = this.player;
     const jumpPressed = !!inp.jump && !this.prevJump;
+    const holdingJump = !!inp.jump || this.auto;
     const ax = clamp(inp.x || 0, -1, 1);
-    p.holdJump = !!inp.jump; // held jump boosts bubble bounces
+    p.holdJump = holdingJump; // held jump (or auto mode) boosts bubble bounces
     for (const k of ['inv', 'fartCd', 'fartT', 'fartBuf', 'beans', 'chili', 'celebrate', 'dropT']) {
       p[k] = Math.max(0, p[k] - dt);
     }
@@ -219,7 +220,8 @@ export class Game {
 
     p.coyote = p.onGround ? TUNE.COYOTE : p.coyote - dt;
     p.jumpBuf = jumpPressed ? TUNE.BUFFER : p.jumpBuf - dt;
-    if (p.jumpBuf > 0 && p.coyote > 0) {
+    const autoTrigger = this.auto && p.onGround;
+    if ((p.jumpBuf > 0 && p.coyote > 0) || autoTrigger) {
       p.jumpBuf = 0;
       p.coyote = 0;
       if (inp.down && p.plat && !p.plat.floor) {
@@ -232,14 +234,14 @@ export class Game {
       }
       p.onGround = false;
     }
-    // Variable jump height: releasing early clips the rise.
-    if (p.jumping && !inp.jump && p.vy < -TUNE.JUMP_CUT) p.vy = -TUNE.JUMP_CUT;
+    // Variable jump height: releasing early clips the rise (skipped in auto mode for full arcs).
+    if (p.jumping && !holdingJump && p.vy < -TUNE.JUMP_CUT) p.vy = -TUNE.JUMP_CUT;
     if (p.vy >= 0) p.jumping = false;
 
     if (p.chili > 0) p.vy = -TUNE.CHILI_V;
     else {
       // A touch of hang time at the top of a held jump makes landings easier to aim.
-      const hang = p.jumping && inp.jump && Math.abs(p.vy) < TUNE.APEX_V ? TUNE.APEX_GRAV : 1;
+      const hang = p.jumping && holdingJump && Math.abs(p.vy) < TUNE.APEX_V ? TUNE.APEX_GRAV : 1;
       p.vy = Math.min(p.vy + TUNE.GRAV * hang * dt, TUNE.MAX_FALL);
     }
 
