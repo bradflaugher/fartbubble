@@ -308,27 +308,28 @@ body.touch.playing #touch {
 
 #joy {
   position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 50%;
-  height: min(52%, 340px);
+  inset: 0;
+  z-index: 1;
   pointer-events: auto;
   touch-action: none;
 }
 
 #joy-base {
   position: absolute;
-  left: calc(var(--sal) + 22px);
-  bottom: calc(var(--sab) + 26px);
+  left: 0;
+  top: 0;
   width: 118px;
   height: 118px;
+  margin: -59px 0 0 -59px;
   border-radius: 50%;
   background: var(--glass);
   border: 2px solid var(--edge-dim);
   box-shadow: inset 0 0 0 5px rgba(0, 0, 0, 0.18), 0 2px 0 rgba(0, 0, 0, 0.35);
   pointer-events: none;
-  will-change: transform;
-  transition: border-color 0.1s, box-shadow 0.1s;
+  opacity: 0;
+  visibility: hidden;
+  will-change: transform, opacity;
+  transition: opacity 0.1s ease-out, border-color 0.1s, box-shadow 0.1s;
 }
 #joy-base .ico { position: absolute; width: 14px; height: 14px; color: var(--edge-dim); }
 .joy-l { left: 7px; top: 50%; margin-top: -7px; }
@@ -349,11 +350,12 @@ body.touch.playing #touch {
   will-change: transform;
 }
 body.dmg #joy-knob { background: rgba(136, 192, 112, 0.6); }
-#joy.live #joy-base { border-color: var(--edge); box-shadow: inset 0 0 0 5px rgba(0, 0, 0, 0.18), 0 0 20px var(--glow); }
+#joy.live #joy-base { opacity: 1; visibility: visible; border-color: var(--edge); box-shadow: inset 0 0 0 5px rgba(0, 0, 0, 0.18), 0 0 20px var(--glow); }
 #joy.live #joy-knob { background: var(--accent); }
 
 .pad {
   position: absolute;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;

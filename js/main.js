@@ -410,7 +410,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
 
-// Virtual joystick: the base re-centres under the thumb wherever it lands.
+// Virtual joystick: appears wherever a finger touches on screen and follows drags.
 const joyZone = $('joy');
 const joyBase = $('joy-base');
 const joyKnob = $('joy-knob');
@@ -421,7 +421,6 @@ function releaseJoy() {
   joy.x = 0;
   joy.down = false;
   joyZone.classList.remove('live');
-  joyBase.style.transform = '';
   joyKnob.style.transform = '';
 }
 
@@ -440,26 +439,29 @@ function moveJoy(e) {
   }
   const nx = dx / JOY_R;
   const mag = Math.abs(nx);
-  joy.x = mag < 0.2 ? 0 : Math.sign(nx) * Math.min(1, (mag - 0.2) / 0.45);
+  joy.x = mag < 0.12 ? 0 : Math.sign(nx) * Math.min(1, (mag - 0.12) / 0.43);
   joy.down = dy / JOY_R > 0.6;
   joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
 }
 
 function placeBase() {
   const r = joyZone.getBoundingClientRect();
-  const home = joyBase.offsetParent ? { x: joyBase.offsetLeft + joyBase.offsetWidth / 2, y: joyBase.offsetTop + joyBase.offsetHeight / 2 } : { x: r.width / 2, y: r.height / 2 };
-  joyBase.style.transform = `translate(${joy.cx - r.left - home.x}px, ${joy.cy - r.top - home.y}px)`;
+  joyBase.style.transform = `translate(${joy.cx - r.left}px, ${joy.cy - r.top}px)`;
 }
 
 joyZone.addEventListener('pointerdown', (e) => {
-  if (joy.id !== null) return;
+  if (joy.id !== null || e.pointerType === 'mouse') return;
   e.preventDefault();
   joy.id = e.pointerId;
   joy.cx = e.clientX;
   joy.cy = e.clientY;
-  joyZone.setPointerCapture?.(e.pointerId);
-  joyZone.classList.add('live');
+  try {
+    joyZone.setPointerCapture?.(e.pointerId);
+  } catch {
+    /* pointer already gone or synthetic */
+  }
   placeBase();
+  joyZone.classList.add('live');
   moveJoy(e);
 });
 joyZone.addEventListener('pointermove', (e) => {
@@ -481,7 +483,12 @@ function bindPad(id, onDown, onUp) {
   };
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    el.setPointerCapture?.(e.pointerId);
+    e.stopPropagation();
+    try {
+      el.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* pointer already gone or synthetic */
+    }
     el.classList.add('down');
     navigator.vibrate?.(8);
     onDown();

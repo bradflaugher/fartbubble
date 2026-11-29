@@ -36,7 +36,7 @@ in a cascade worth **2x / 3x / 5x**. Land on your own empty bubbles to bounce hi
 
 | | Desktop | Gamepad | Phone |
 |---|---|---|---|
-| Move | Arrows / `A` `D` | Left Stick / D-Pad | Virtual stick (left thumb) |
+| Move | Arrows / `A` `D` | Left Stick / D-Pad | Drag anywhere on screen |
 | Jump | `Space` / `W` / `Up` / `Z` | `A` | **JUMP** |
 | Fart | `X` / `J` / `Shift` | `X` / `B` / `RT` | **FART** |
 | Drop through a ledge | `Down` + jump | Stick Down / D-Pad Down + `A` | Stick down + **JUMP** |
