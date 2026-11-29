@@ -40,14 +40,16 @@ in a cascade worth **2x / 3x / 5x**. Land on your own empty bubbles to bounce hi
 | Jump | `Space` / `W` / `Up` / `Z` | `A` | **JUMP** |
 | Fart | `X` / `J` / `Shift` | `X` / `B` / `RT` | **FART** |
 | Drop through a ledge | `Down` + jump | Stick Down / D-Pad Down + `A` | Stick down + **JUMP** |
-| Auto-Fart Beat Mode | `B` / `T` | `Y` / `LB` | **AUTO** |
+| Auto Mode | `B` / `T` | `Y` / `LB` | top **AUTO** button |
 | Fullscreen | `F` | — | fullscreen icon |
 | Game Boy palette | `P` | `Select` / `RB` | Game Boy icon |
 | Mute | `M` | — | speaker icon |
 | Pause / Resume | `Esc` | `Start` (`B` resumes) | pause icon |
 
-**Auto-Fart Beat Mode** puffs bubbles for you on a syncopated funk pattern, with a
-chiptune bassline and a beat-pulse ring around the pig.
+**Auto Mode** turns the game into a one-thumb climber: the pig automatically jumps on
+landing and puffs fart bubbles on a syncopated funk pattern (with a chiptune bassline and
+beat-pulse ring), hiding the JUMP and FART buttons on phones so you just steer anywhere
+on screen.
 
 **Enemies** arrive as you climb: Sewer Rat, Ooze Slime (40 m), Drain Bat (80 m),
 Pipe Turtle (200 m — bubbles bounce off its spinning shell) and Roach Bot (350 m — fast,
