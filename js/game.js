@@ -13,9 +13,13 @@ export const TUNE = {
   FART_CD: 0.26, FART_CD_BEANS: 0.11, FART_BUFFER: 0.12, SHOOT_V: 170, SHOOT_T: 0.34, SHOOT_INHERIT: 0.45,
   BUBBLE_R: 7, BUBBLE_R_MEGA: 9, BUBBLE_LIFE: 5.5, BUBBLE_RISE: 20,
   TRAP_R: 9, TRAP_RISE: 9, TRAP_TIME: 7, TRAP_REACH: 7, RIDE_REACH: 6,
-  MAX_BUBBLES: 14, CHAIN_R: 30, CHAIN_DELAY: 0.09, COMBO_WINDOW: 1.6,
+  MAX_BUBBLES: 18, CHAIN_R: 30, CHAIN_DELAY: 0.09, COMBO_WINDOW: 1.6,
+  ZONE_MOVE_STEP: 0.05, ZONE_AIR_STEP: 0.07, ZONE_CHAIN_STEP: 2, ZONE_SCALE_CAP: 4,
   HEARTS: 3, MAX_HEARTS: 5, INV: 1.6,
-  BEANS_T: 8, CHILI_T: 2.2, CHILI_V: 250,
+  BEANS_T: 9, BEANS_MOVE: 1.2, BEANS_SPREAD_VY: -34,
+  CHILI_T: 2.2, CHILI_V: 250, CHILI_BUBBLE_CD: 0.32,
+  HYPE_T: 2.5, HYPE_MOVE: 1.18,
+  NOVA_R: 64,
   SLUDGE_START: 70, SLUDGE_LEASH: 165, SLUDGE_SPEED: 5,
   COIN: 200, COIN_FLOAT: 50, PIZZA_FULL: 500, M_SCORE: 20,
   HITSTOP_CHAIN: 2, HITSTOP_HURT: 3, // impact freeze, in 1/60 s ticks
@@ -73,7 +77,8 @@ export class Game {
     this.player = {
       x: W / 2, y: 0, vx: 0, vy: 0, face: 1,
       onGround: true, plat: null, coyote: 0, jumpBuf: 0, jumping: false, airT: 0, dropT: 0,
-      hearts: TUNE.HEARTS, inv: 0, fartCd: 0, fartT: 0, fartBuf: 0, beans: 0, chili: 0,
+      hearts: TUNE.HEARTS, inv: 0, fartCd: 0, fartT: 0, fartBuf: 0,
+      beans: 0, chili: 0, chiliDropCd: 0, hype: 0,
       squash: 0, celebrate: 0, holdJump: false,
     };
     this.bubbles = [];
@@ -120,6 +125,7 @@ export class Game {
     for (const row of this.world.ensure(this.camY - ROW_H * 3)) {
       for (const s of row.spawns) this.addEnemy(s.type, s.x, s.y);
       for (const c of row.coins) this.pickups.push({ kind: 'coin', x: c.x, y: c.y, vx: 0, vy: 0, t: 0, fixed: true });
+      for (const pu of row.powerups || []) this.pickups.push({ kind: pu.kind, x: pu.x, y: pu.y, vx: 0, vy: 0, t: 0, fixed: true });
     }
   }
 
@@ -134,17 +140,27 @@ export class Game {
     return e;
   }
 
-  addBubble(x, y, vx = 0, mega = false) {
+  addBubble(x, y, vx = 0, mega = false, vy = 0) {
     const b = {
-      id: this.nextId++, x, y, vx,
-      shootT: vx ? TUNE.SHOOT_T : 0,
+      id: this.nextId++, x, y, vx, vy,
+      shootT: vx || vy ? TUNE.SHOOT_T : 0,
       r: mega ? TUNE.BUBBLE_R_MEGA : TUNE.BUBBLE_R,
       age: 0, life: TUNE.BUBBLE_LIFE + (mega ? 1.5 : 0),
-      enemy: null, trapT: 0, popAt: -1, squash: vx ? 1 : 0, bounces: 0, mega,
+      enemy: null, trapT: 0, popAt: -1, squash: vx || vy ? 1 : 0, bounces: 0, mega,
       seed: this.rng() * Math.PI * 2,
     };
     this.bubbles.push(b);
     return b;
+  }
+
+  /** Keep bubble count under MAX_BUBBLES by fizzing the oldest free bubble. */
+  _trimBubbles() {
+    if (this.bubbles.length < TUNE.MAX_BUBBLES) return;
+    const old = this.bubbles.findIndex((b) => !b.enemy && b.popAt < 0);
+    if (old >= 0) {
+      const [gone] = this.bubbles.splice(old, 1);
+      this.emit('fizz', { x: gone.x, y: gone.y });
+    }
   }
 
   /** Trap an enemy object inside bubble `b` (removing it from the free-enemy list). */
@@ -212,12 +228,16 @@ export class Game {
     const holdingJump = !!inp.jump || autoJump;
     const ax = clamp(inp.x || 0, -1, 1);
     p.holdJump = holdingJump; // held jump (or auto mode) boosts bubble bounces
-    for (const k of ['inv', 'fartCd', 'fartT', 'fartBuf', 'beans', 'chili', 'celebrate', 'dropT']) {
+    for (const k of ['inv', 'fartCd', 'fartT', 'fartBuf', 'beans', 'chili', 'chiliDropCd', 'hype', 'celebrate', 'dropT']) {
       p[k] = Math.max(0, p[k] - dt);
     }
     p.squash *= Math.pow(0.0001, dt);
     if (ax !== 0) p.face = ax > 0 ? 1 : -1;
-    p.vx = approach(p.vx, ax * TUNE.MOVE, (p.onGround ? TUNE.ACCEL_GROUND : TUNE.ACCEL_AIR) * dt);
+    const zScale = Math.min(this.zone, TUNE.ZONE_SCALE_CAP);
+    const buffMove = (p.beans > 0 ? TUNE.BEANS_MOVE : 1) * (p.hype > 0 ? TUNE.HYPE_MOVE : 1);
+    const moveSpeed = TUNE.MOVE * (1 + zScale * TUNE.ZONE_MOVE_STEP) * buffMove;
+    const accel = (p.onGround ? TUNE.ACCEL_GROUND : TUNE.ACCEL_AIR * (1 + zScale * TUNE.ZONE_AIR_STEP)) * buffMove;
+    p.vx = approach(p.vx, ax * moveSpeed, accel * dt);
 
     p.coyote = p.onGround ? TUNE.COYOTE : p.coyote - dt;
     p.jumpBuf = jumpPressed ? TUNE.BUFFER : p.jumpBuf - dt;
@@ -239,8 +259,14 @@ export class Game {
     if (p.jumping && !holdingJump && p.vy < -TUNE.JUMP_CUT) p.vy = -TUNE.JUMP_CUT;
     if (p.vy >= 0) p.jumping = false;
 
-    if (p.chili > 0) p.vy = -TUNE.CHILI_V;
-    else {
+    if (p.chili > 0) {
+      p.vy = -TUNE.CHILI_V;
+      if (p.chiliDropCd <= 0) {
+        p.chiliDropCd = TUNE.CHILI_BUBBLE_CD;
+        this._trimBubbles();
+        this.addBubble(clamp(p.x + (this.rng() - 0.5) * 10, LEFT, RIGHT), p.y + 2, 0, false);
+      }
+    } else {
       // A touch of hang time at the top of a held jump makes landings easier to aim.
       const hang = p.jumping && holdingJump && Math.abs(p.vy) < TUNE.APEX_V ? TUNE.APEX_GRAV : 1;
       p.vy = Math.min(p.vy + TUNE.GRAV * hang * dt, TUNE.MAX_FALL);
@@ -279,7 +305,7 @@ export class Game {
     }
   }
 
-  /** Puff a fart bubble. `beat` farts ignore the manual cooldown. */
+  /** Puff a fart bubble (or twin spread with Baked Beans). `beat` farts ignore the manual cooldown. */
   fart(beat = false) {
     const p = this.player;
     const mega = p.beans > 0;
@@ -287,18 +313,16 @@ export class Game {
     p.fartT = 0.22;
     p.squash = -0.22;
     p.vx -= p.face * 24; // recoil
-    if (this.bubbles.length >= TUNE.MAX_BUBBLES) {
-      const old = this.bubbles.findIndex((b) => !b.enemy && b.popAt < 0);
-      if (old >= 0) {
-        const [gone] = this.bubbles.splice(old, 1);
-        this.emit('fizz', { x: gone.x, y: gone.y });
-      }
+    this._trimBubbles();
+    const sx = clamp(p.x + p.face * 7, LEFT, RIGHT);
+    // Running shots carry the pig's momentum, so farting on the move feels snappy.
+    const svx = p.face * TUNE.SHOOT_V * (mega ? 1.3 : 1) + (Math.sign(p.vx) === p.face ? p.vx * TUNE.SHOOT_INHERIT : 0);
+    const b = this.addBubble(sx, p.y - 7, svx, mega);
+    if (mega) {
+      // Twin-bubble spread: an angled upper shot catches bats and upper ledges.
+      this._trimBubbles();
+      this.addBubble(sx, p.y - 11, svx * 0.85, true, TUNE.BEANS_SPREAD_VY);
     }
-    const b = this.addBubble(
-      clamp(p.x + p.face * 7, LEFT, RIGHT), p.y - 7,
-      // Running shots carry the pig's momentum, so farting on the move feels snappy.
-      p.face * TUNE.SHOOT_V * (mega ? 1.3 : 1) + (Math.sign(p.vx) === p.face ? p.vx * TUNE.SHOOT_INHERIT : 0), mega,
-    );
     this.emit('fart', { x: p.x - p.face * 6, y: p.y - 4, dir: p.face, mega, beat });
     return b;
   }
@@ -312,7 +336,9 @@ export class Game {
       if (b.shootT > 0) {
         b.shootT -= dt;
         b.x += b.vx * dt;
+        b.y += (b.vy || 0) * dt;
         b.vx *= 1 - 3.5 * dt;
+        b.vy = (b.vy || 0) * (1 - 3.5 * dt);
         if (b.x < WALL + b.r || b.x > W - WALL - b.r) b.shootT = 0;
         if (b.shootT <= 0) b.squash = Math.max(b.squash, 0.7); // jelly settle as it stalls
       } else {
@@ -341,7 +367,7 @@ export class Game {
         let hit = false;
         for (const e of this.enemies) {
           if (Math.hypot(e.x - b.x, e.y - 6 - b.y) > b.r + TUNE.TRAP_REACH) continue;
-          if (e.type === 'turtle' && e.shell > 0) {
+          if (e.type === 'turtle' && e.shell > 0 && !b.mega) {
             this.bubbles.splice(i, 1);
             this.emit('clink', { x: b.x, y: b.y });
           } else {
@@ -416,23 +442,30 @@ export class Game {
         this.player.celebrate = 0.6;
         this.freeze(TUNE.HITSTOP_CHAIN);
       }
+      if (this.combo >= 3) {
+        const wasHype = this.player.hype > 0;
+        this.player.hype = TUNE.HYPE_T;
+        if (!wasHype) this.emit('hype', { x: this.player.x, y: this.player.y - 10 });
+      }
       this.emit('pop', { x: b.x, y: b.y, enemy: b.enemy.type, combo: this.combo, mult, pts });
       this._drop(b.x, b.y);
     } else {
       this.emit('pop', { x: b.x, y: b.y, enemy: null, combo: this.combo, mult: 1, pts: 0 });
     }
-    // Cascade: every nearby bubble pops a beat later.
+    // Cascade: every nearby bubble pops a beat later; reach scales gently with zone.
+    const chainR = TUNE.CHAIN_R + Math.min(this.zone, TUNE.ZONE_SCALE_CAP) * TUNE.ZONE_CHAIN_STEP;
     for (const o of this.bubbles) {
-      if (o.popAt < 0 && Math.hypot(o.x - b.x, o.y - b.y) <= TUNE.CHAIN_R) this.pop(o, TUNE.CHAIN_DELAY);
+      if (o.popAt < 0 && Math.hypot(o.x - b.x, o.y - b.y) <= chainR) this.pop(o, TUNE.CHAIN_DELAY);
     }
   }
 
   _drop(x, y) {
     const r = this.rng();
     let kind = 'coin';
-    if (r < 0.18) kind = 'beans';
-    else if (r < 0.34) kind = this.player.hearts < TUNE.MAX_HEARTS ? 'pizza' : 'coin';
-    else if (r < 0.48) kind = 'chili';
+    if (r < 0.16) kind = 'beans';
+    else if (r < 0.30) kind = 'garlic';
+    else if (r < 0.44) kind = this.player.hearts < TUNE.MAX_HEARTS ? 'pizza' : 'coin';
+    else if (r < 0.56) kind = 'chili';
     this.pickups.push({ kind, x, y, vx: (this.rng() - 0.5) * 50, vy: -110, t: 0, fixed: false });
   }
 
@@ -615,11 +648,33 @@ export class Game {
       else pts = TUNE.PIZZA_FULL;
     } else if (k.kind === 'chili') {
       p.chili = TUNE.CHILI_T;
+      p.chiliDropCd = 0.08;
       p.inv = Math.max(p.inv, TUNE.CHILI_T + 0.6);
+    } else if (k.kind === 'garlic') {
+      this.stinkNova();
     }
     this.score += pts;
     p.celebrate = 0.5;
     this.emit('pickup', { kind: k.kind, x: k.x, y: k.y - 4, pts });
+  }
+
+  /** Instant swarm-countering shockwave: traps every free enemy within NOVA_R (even shelled turtles). */
+  stinkNova() {
+    const p = this.player;
+    const cx = p.x;
+    const cy = p.y - 6;
+    const targets = [];
+    for (const e of this.enemies) {
+      if (Math.hypot(e.x - cx, e.y - 6 - cy) <= TUNE.NOVA_R) targets.push(e);
+    }
+    for (const e of targets) {
+      this._trimBubbles();
+      const b = this.addBubble(clamp(e.x, WALL + TUNE.TRAP_R, W - WALL - TUNE.TRAP_R), e.y - 6, 0, true);
+      this.trap(b, e);
+    }
+    if (targets.length > 0) this.freeze(TUNE.HITSTOP_CHAIN);
+    this.emit('nova', { x: cx, y: cy, r: TUNE.NOVA_R, trapped: targets.length });
+    return targets.length;
   }
 
   _progress(dt) {

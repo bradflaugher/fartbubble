@@ -56,8 +56,12 @@ Pipe Turtle (200 m — bubbles bounce off its spinning shell) and Roach Bot (350
 jumps after you, escapes bubbles quickly). Leave anything trapped too long and it breaks
 free angry and faster.
 
-**Pickups** drop from popped enemies: Baked Beans (rapid mega-farts), Pizza Slice
-(+1 heart), Chili Pepper (invincible turbo fart-jet) and Golden Coins.
+**Pickups** drop from popped enemies and appear on higher platforms from Zone 1 onward:
+Baked Beans (rapid twin-spread mega-farts that pierce turtle shells + speed boost),
+Garlic (instant Stink Nova shockwave that bubbles every nearby enemy, even shelled turtles),
+Pizza Slice (+1 heart), Chili Pepper (invincible turbo fart-jet that trails rising bubbles)
+and Golden Coins. Popping a **3x+** chain triggers a brief **Speed Up** boost, and your
+agility and chain reach scale gently as you climb into deeper zones.
 
 **Zones** blend into each other with no loading and no levels: Drainpipe Shallows →
 Slime Works → Steam Tunnels → Toxic Reactor → Royal Cistern → Stratosphere Vent.

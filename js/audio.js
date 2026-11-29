@@ -185,11 +185,26 @@ export class AudioEngine {
         this.tone({ type: 'sawtooth', f: 180, f1: 420, dur: 0.22, vol: 0.2, vib: 60, vibHz: 50 });
         break;
       case 'pickup': {
-        const seq = { coin: [84, 91], beans: [60, 64, 67, 72], pizza: [72, 76, 79, 84], chili: [67, 72, 76, 79, 84] }[e.kind] || [84];
+        const seq = {
+          coin: [84, 91],
+          beans: [60, 64, 67, 72],
+          pizza: [72, 76, 79, 84],
+          chili: [67, 72, 76, 79, 84],
+          garlic: [62, 66, 69, 74, 81],
+        }[e.kind] || [84];
         seq.forEach((n, i) => this.tone({ type: 'square', f: midiHz(n), dur: 0.09, vol: 0.13, delay: i * 0.06 }));
         if (e.kind === 'chili') this.noise({ dur: 0.9, vol: 0.12, f: 500, q: 0.5, delay: 0.1 });
         break;
       }
+      case 'nova':
+        this.tone({ type: 'sawtooth', f: 160, f1: 52, dur: 0.32, vol: 0.24, vib: 18, vibHz: 28 });
+        this.noise({ dur: 0.22, vol: 0.16, f: 900, q: 1.2 });
+        [72, 76, 79, 84].forEach((n, i) => this.tone({ type: 'triangle', f: midiHz(n), dur: 0.14, vol: 0.12, delay: 0.04 + i * 0.04 }));
+        break;
+      case 'hype':
+        this.tone({ type: 'triangle', f: midiHz(79), dur: 0.08, vol: 0.14 });
+        this.tone({ type: 'triangle', f: midiHz(86), dur: 0.14, vol: 0.16, delay: 0.06 });
+        break;
       case 'hurt':
         this.tone({ type: 'sawtooth', f: 330, f1: 70, dur: 0.3, vol: 0.28, vib: 20, vibHz: 14 });
         this.noise({ dur: 0.12, vol: 0.2, f: 500, q: 1 });

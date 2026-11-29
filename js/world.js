@@ -75,7 +75,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 /** Generate row `i` (0 = the floor). Fully determined by (seed, i). */
 export function genRow(seed, i) {
   const y = i === 0 ? 0 : -i * ROW_H; // avoid -0 for the floor
-  const row = { i, y, platforms: [], spawns: [], coins: [], decor: [] };
+  const row = { i, y, platforms: [], spawns: [], coins: [], powerups: [], decor: [] };
   if (i === 0) {
     row.platforms.push({ x: WALL, y, w: W - WALL * 2, floor: true, main: true });
     return row;
@@ -125,10 +125,15 @@ export function genRow(seed, i) {
   if (i >= 4 && rnd() < 0.34 + zi * 0.05) spawnOne();
   if (i >= 4 && zi >= 2 && rnd() < 0.1 + zi * 0.04) spawnOne();
 
-  // Bonus coin hovering over a platform.
+  // Bonus coin hovering over a platform, or a rare swarm-countering power-up in Zone 1+.
   if (rnd() < 0.3) {
     const p = row.platforms[Math.floor(rnd() * row.platforms.length)];
     row.coins.push({ x: p.x + p.w / 2, y: y - 10 });
+  } else if (zi >= 1 && rnd() < 0.06 + Math.min(zi, 4) * 0.01) {
+    const p = row.platforms[Math.floor(rnd() * row.platforms.length)];
+    const r = rnd();
+    const kind = r < 0.4 ? 'beans' : r < 0.78 ? 'garlic' : 'chili';
+    row.powerups.push({ kind, x: p.x + p.w / 2, y: y - 10 });
   }
 
   // Wall dressing: dripping pipes and steam vents.

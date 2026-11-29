@@ -26,7 +26,7 @@ const DMG_ZONE = {
   flank: 3, flankHi: 2, flankLo: 3, fPipe: 2, fPipeHi: 1, glow: 1, deep: 3,
 };
 const ZONE_KEYS = ['bg', 'line', 'wall', 'wallDark', 'plat', 'platHi', 'accent'];
-const PICKUP_LABEL = { beans: 'MEGA BEANS!', pizza: 'PIZZA!', chili: 'CHILI JET!' };
+const PICKUP_LABEL = { beans: 'MEGA BEANS!', pizza: 'PIZZA!', chili: 'CHILI JET!', garlic: 'STINK NOVA!' };
 const BACK_H = 192;
 const MID_H = 256;
 const FLANK_W = 96;
@@ -678,6 +678,17 @@ export class Renderer {
         this.shock(e.x, e.y, 3, 11, 0.22, 'gold');
         this.popup(e.pts ? `+${e.pts}` : PICKUP_LABEL[e.kind] || '', e.x, e.y - 8, 'gold');
         break;
+      case 'nova':
+        this.addShake(3);
+        this.shock(e.x, e.y, 6, e.r, 0.34, 'bubble', 0, true);
+        this.shock(e.x, e.y, 4, e.r * 0.85, 0.28, 'mint', 0.05);
+        this.burst(e.x, e.y, 16, 'bubble', 95, 0.45);
+        this.burst(e.x, e.y, 8, 'mint', 75, 0.38);
+        break;
+      case 'hype':
+        this.burst(e.x, e.y, 8, 'mint', 55, 0.32);
+        this.popup('SPEED UP!', e.x, e.y - 10, 'mint');
+        break;
       case 'hurt':
         this.addShake(5);
         this.burst(e.x, e.y, 12, 'red', 90, 0.5, { g: 200 });
@@ -777,6 +788,9 @@ export class Renderer {
         for (let i = 0; i < 3; i++) this.part(p.x + (R() - 0.5) * 8, p.y, (R() - 0.5) * 30, 60 + R() * 80, 0.3 + R() * 0.2, R() < 0.5 ? 'fire' : R() < 0.5 ? 'gold' : 'puff', { size: 2 });
       } else if (p.beans > 0 && R() < dt * 14) {
         this.part(p.x + (R() - 0.5) * 12, p.y - R() * 12, 0, -14, 0.4, 'gold');
+      }
+      if (p.hype > 0 && R() < dt * 18) {
+        this.part(p.x - p.face * 5 + (R() - 0.5) * 6, p.y - 3 - R() * 9, -p.vx * 0.2, -10, 0.28, R() < 0.5 ? 'mint' : 'gold');
       }
     }
 
