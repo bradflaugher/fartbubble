@@ -8,10 +8,10 @@ export const DT = 1 / 60;
 export const TUNE = {
   GRAV: 560, MAX_FALL: 260, MOVE: 74, ACCEL_GROUND: 900, ACCEL_AIR: 560,
   JUMP: 208, JUMP_CUT: 70, COYOTE: 0.1, BUFFER: 0.12,
-  BOUNCE: 215, BOUNCE_BOOST: 262, BOUNCES_PER_BUBBLE: 2,
+  BOUNCE: 215, BOUNCE_BOOST: 262, BOUNCES_PER_BUBBLE: 2, AUTO_AIR_BOUNCES: 1,
   APEX_V: 34, APEX_GRAV: 0.6, // floaty jump apex while the button is held
   FART_CD: 0.26, FART_CD_BEANS: 0.11, FART_BUFFER: 0.12, SHOOT_V: 170, SHOOT_T: 0.34, SHOOT_INHERIT: 0.45,
-  BUBBLE_R: 7, BUBBLE_R_MEGA: 9, BUBBLE_LIFE: 5.5, BUBBLE_RISE: 20,
+  BUBBLE_R: 7, BUBBLE_R_MEGA: 9, BUBBLE_LIFE: 5.5, BUBBLE_RISE: 20, POP_AGE: 0.35,
   TRAP_R: 9, TRAP_RISE: 9, TRAP_TIME: 7, TRAP_REACH: 7, RIDE_REACH: 6,
   MAX_BUBBLES: 18, CHAIN_R: 30, CHAIN_DELAY: 0.09, COMBO_WINDOW: 1.6,
   ZONE_MOVE_STEP: 0.05, ZONE_AIR_STEP: 0.07, ZONE_CHAIN_STEP: 2, ZONE_SCALE_CAP: 4,
@@ -78,7 +78,7 @@ export class Game {
       x: W / 2, y: 0, vx: 0, vy: 0, face: 1,
       onGround: true, plat: null, coyote: 0, jumpBuf: 0, jumping: false, airT: 0, dropT: 0,
       hearts: TUNE.HEARTS, inv: 0, fartCd: 0, fartT: 0, fartBuf: 0,
-      beans: 0, chili: 0, chiliDropCd: 0, hype: 0,
+      beans: 0, chili: 0, chiliDropCd: 0, hype: 0, airBubbleBounces: 0,
       squash: 0, celebrate: 0, holdJump: false,
     };
     this.bubbles = [];
@@ -293,6 +293,7 @@ export class Game {
         p.vy = 0;
         p.onGround = true;
         p.plat = pl;
+        p.airBubbleBounces = 0;
       }
     }
     p.airT = p.onGround ? 0 : p.airT + dt;
@@ -381,21 +382,38 @@ export class Game {
 
       // Player contact.
       const dx = Math.abs(b.x - p.x);
+      const autoPlay = this.auto && !this.demo;
       if (b.enemy) {
         const cx = clamp(b.x, p.x - 5, p.x + 5);
         const cy = clamp(b.y, p.y - 12, p.y);
         if (Math.hypot(b.x - cx, b.y - cy) <= b.r + 1) {
-          if (p.vy > 0 && p.y <= b.y + 2) this._bounce(p.holdJump, b);
+          if (p.vy > 0 && p.y <= b.y + 2) {
+            this._bounce(p.holdJump, b);
+            p.airBubbleBounces = 0;
+          }
           this.pop(b);
         }
       } else if (b.shootT <= TUNE.SHOOT_T * 0.5 && p.vy > 0 && p.chili <= 0 && dx < b.r + TUNE.RIDE_REACH && p.y >= b.y - b.r - 4 && p.y <= b.y + 2) {
         // Ride your own gas: land on top of a bubble to bounce higher.
-        this._bounce(p.holdJump, b);
-        b.bounces += 1;
-        b.shootT = 0;
-        b.y += 3;
-        b.squash = 1;
-        if (b.bounces >= TUNE.BOUNCES_PER_BUBBLE) this.pop(b); // overworked bubbles burst
+        // In Auto Mode, allow one stepping-stone bubble bounce per platform landing so
+        // players still climb platforms instead of infinitely escalatering on their own gas.
+        if (autoPlay && p.airBubbleBounces >= TUNE.AUTO_AIR_BOUNCES) {
+          this.pop(b);
+        } else {
+          this._bounce(autoPlay ? false : p.holdJump, b);
+          p.airBubbleBounces += 1;
+          b.bounces += 1;
+          b.shootT = 0;
+          b.y += 3;
+          b.squash = 1;
+          if (autoPlay || b.bounces >= TUNE.BOUNCES_PER_BUBBLE) this.pop(b);
+        }
+      } else if (b.shootT <= 0 && b.age >= TUNE.POP_AGE) {
+        // Classic Bubble Bobble: bumping a settled empty bubble from the side or below
+        // pops it and cascades through any connected group of bubbles.
+        const cx = clamp(b.x, p.x - 5, p.x + 5);
+        const cy = clamp(b.y, p.y - 12, p.y);
+        if (Math.hypot(b.x - cx, b.y - cy) <= b.r + 1) this.pop(b);
       }
     }
   }
@@ -596,6 +614,7 @@ export class Game {
     p.vx = (p.x >= fromX ? 1 : -1) * 90;
     p.onGround = false;
     p.jumping = false;
+    p.airBubbleBounces = 0;
     if (!this.demo) p.hearts -= 1;
     this.freeze(TUNE.HITSTOP_HURT);
     this.emit('hurt', { x: p.x, y: p.y - 6, hearts: p.hearts });
