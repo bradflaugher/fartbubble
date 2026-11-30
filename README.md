@@ -30,9 +30,11 @@ procedural Web Audio. No images, no fonts, no audio files, no CDNs.
 ## How to play
 
 Puff shimmering fart bubbles. A bubble that touches an enemy traps it and floats it
-upward. Jump into (or stomp) a trapped bubble to pop it — every bubble nearby pops too,
-in a cascade worth **2x / 3x / 5x**. Land on your own empty bubbles to bounce higher
-(hold jump for a boost). Keep climbing: the sludge is rising, and it hurts.
+upward. Jump into (or stomp) a trapped bubble — or bump any settled bubble in a
+connected cluster — to pop the whole group in a cascade worth **2x / 3x / 5x**. Land on
+top of your own empty bubbles to bounce higher (hold jump for a boost; Auto Mode caps
+empty-bubble bounces to one per platform landing so platforms stay essential). Keep
+climbing: the sludge is rising, and it hurts.
 
 | | Desktop | Gamepad | Phone |
 |---|---|---|---|

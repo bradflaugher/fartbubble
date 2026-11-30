@@ -675,3 +675,51 @@ test('3x+ combo triggers a temporary Hype speed boost and zone rank scales agili
   run(c4, 20);
   assert.equal(c4.bubbles.length, 0, 'zone 4 chain reach connects the wider gap');
 });
+
+test('auto mode caps empty-bubble bounces to one per platform landing', () => {
+  const g = arena({ auto: true });
+  const b1 = g.addBubble(g.player.x, -50);
+  Object.assign(g.player, { y: b1.y - b1.r - 2, vy: 100, onGround: false });
+  const ev1 = run(g, 3);
+  assert.equal(of(ev1, 'bounce').length, 1, 'first empty-bubble bounce works as a stepping stone');
+  assert.equal(of(ev1, 'bounce')[0].boost, false, 'auto mode uses normal bounce height on empty bubbles');
+  assert.equal(g.player.airBubbleBounces, 1);
+
+  // A second empty bubble without landing on a platform pops instead of bouncing.
+  const b2 = g.addBubble(g.player.x, -80);
+  Object.assign(g.player, { y: b2.y - b2.r - 2, vy: 100, onGround: false });
+  const ev2 = run(g, 3);
+  assert.equal(of(ev2, 'bounce').length, 0, 'second mid-air empty bubble does not bounce in auto mode');
+  assert.equal(of(ev2, 'pop').length, 1, 'second mid-air empty bubble pops instead');
+
+  // Stomping a trapped enemy resets the limit and still bounces.
+  const enemyBubble = trapped(g, g.player.x, -110, 'rat');
+  Object.assign(g.player, { y: enemyBubble.y - enemyBubble.r - 2, vy: 100, onGround: false });
+  const ev3 = run(g, 3);
+  assert.equal(of(ev3, 'bounce').length, 1, 'stomping a trapped enemy still bounces');
+  assert.equal(g.player.airBubbleBounces, 0, 'stomping a trapped enemy resets empty-bubble bounce count');
+});
+
+test('bumping a settled empty bubble pops the entire connected group', () => {
+  const g = arena();
+  // Chain: settled empty bubble -> empty bridge -> two trapped rats.
+  const lead = g.addBubble(g.player.x, -30);
+  lead.age = TUNE.POP_AGE + 0.1;
+  const bridge = g.addBubble(g.player.x + 22, -30);
+  bridge.age = TUNE.POP_AGE + 0.1;
+  trapped(g, g.player.x + 44, -30, 'rat');
+  trapped(g, g.player.x + 66, -30, 'rat');
+
+  // Jump up into the empty lead bubble from below.
+  Object.assign(g.player, { y: -22, vy: -80, onGround: false });
+  const ev = run(g, 40);
+  const enemyPops = of(ev, 'pop').filter((e) => e.enemy);
+  assert.equal(enemyPops.length, 2, 'touching the empty bubble cascades to all connected enemies');
+  assert.deepEqual(enemyPops.map((e) => e.mult), [1, 2]);
+  assert.equal(g.bubbles.length, 0);
+
+  // Freshly-shot bubbles do not immediately pop on the pig.
+  const fresh = arena();
+  run(fresh, 2, { fart: true, x: 1 });
+  assert.equal(fresh.bubbles.length, 1, 'freshly-shot bubble stays intact while moving forward');
+});
