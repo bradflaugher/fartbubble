@@ -409,7 +409,7 @@ export class Game {
           if (autoPlay || b.bounces >= TUNE.BOUNCES_PER_BUBBLE) this.pop(b);
         }
       } else if (b.shootT <= 0 && b.age >= TUNE.POP_AGE) {
-        // Classic Bubble Bobble: bumping a settled empty bubble from the side or below
+        // Bumping a settled empty bubble from the side or below
         // pops it and cascades through any connected group of bubbles.
         const cx = clamp(b.x, p.x - 5, p.x + 5);
         const cy = clamp(b.y, p.y - 12, p.y);
