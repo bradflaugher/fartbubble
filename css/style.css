@@ -268,37 +268,6 @@ body.gamepad .hint-keys, body.gamepad .hint-touch { display: none; }
   color: #f4f4f5;
   border: 1px solid rgb(255 255 255 / 24%);
 }
-.dock-hint {
-  position: fixed;
-  left: 50%;
-  bottom: max(8px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 6;
-  display: none;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgb(10 14 18 / 58%);
-  border: 1px solid rgb(255 255 255 / 14%);
-  font: 700 11px/1.3 system-ui, -apple-system, sans-serif;
-  color: #f4f4f5;
-  white-space: nowrap;
-  opacity: 0.92;
-  transition: opacity 420ms ease;
-  pointer-events: auto;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 65%);
-}
-body.playing .dock-hint { display: inline-flex; align-items: center; }
-body.touch .dock-hint { display: none; }
-.dock-hint.is-dimmed { opacity: 0.42; }
-.dock-hint:hover { opacity: 0.96; }
-.dock-hint kbd { font: inherit; }
-.dock-hint .hint-sep { margin-inline: 4px; opacity: 0.65; }
-.dock-hint .hint-gp { display: none; }
-body.gamepad .dock-hint .hint-kb { display: none; }
-body.gamepad .dock-hint .hint-gp { display: inline; }
-@media (max-width: 680px), (pointer: coarse), (orientation: landscape) and (max-height: 520px) {
-  .dock-hint { display: none !important; }
-}
 
 .big-btn {
   display: flex;
