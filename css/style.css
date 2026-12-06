@@ -240,6 +240,34 @@ body.touch .hint-keys { display: none; }
 body.gamepad .hint-gamepad { display: block; }
 body.gamepad .hint-keys, body.gamepad .hint-touch { display: none; }
 @media (min-width: 480px) { .hint-keys, .hint-gamepad { white-space: nowrap; } }
+.gp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: -1px;
+  font: 800 10px/1 system-ui, -apple-system, sans-serif;
+  letter-spacing: 0.02em;
+  text-shadow: none;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 45%), inset 0 1px 0 rgb(255 255 255 / 28%);
+}
+.gp-a, .gp-b, .gp-x, .gp-y {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  border-radius: 999px;
+}
+.gp-a { background: #107c10; color: #fff; border: 1px solid #35b935; }
+.gp-b { background: #d13438; color: #fff; border: 1px solid #f06568; }
+.gp-x { background: #0078d4; color: #fff; border: 1px solid #4ca8f5; }
+.gp-y { background: #eab308; color: #18181b; border: 1px solid #fde047; }
+.gp-pill {
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #23272f;
+  color: #f4f4f5;
+  border: 1px solid rgb(255 255 255 / 24%);
+}
 
 .big-btn {
   display: flex;
