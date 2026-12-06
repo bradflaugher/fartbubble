@@ -386,22 +386,22 @@ window.addEventListener('keydown', (e) => {
   clearGamepadFocus();
   const c = e.code;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(c)) e.preventDefault();
-  if (!e.repeat) {
-    if (c === 'KeyB' || c === 'KeyT') toggleAuto();
-    else if (c === 'KeyF') toggleFullscreen();
-    else if (c === 'KeyP') togglePalette();
-    else if (c === 'KeyM') toggleSound();
-    else if (c === 'Escape') {
-      if (mode === 'play') pause();
-      else if (mode === 'paused') resume();
-    } else if (c === 'Enter' || c === 'Space') {
-      if (mode === 'title' || mode === 'over') {
-        e.preventDefault();
-        startGame();
-        return; // don't let this press also count as a jump
-      }
-      if (mode === 'paused' && c === 'Enter') resume();
+  // A key held through an input reset must be released before it can act again.
+  if (e.repeat) return;
+  if (c === 'KeyB' || c === 'KeyT') toggleAuto();
+  else if (c === 'KeyF') toggleFullscreen();
+  else if (c === 'KeyP') togglePalette();
+  else if (c === 'KeyM') toggleSound();
+  else if (c === 'Escape') {
+    if (mode === 'play') pause();
+    else if (mode === 'paused') resume();
+  } else if (c === 'Enter' || c === 'Space') {
+    if (mode === 'title' || mode === 'over') {
+      e.preventDefault();
+      startGame();
+      return; // don't let this press also count as a jump
     }
+    if (mode === 'paused' && c === 'Enter') resume();
   }
   held.add(c);
 });

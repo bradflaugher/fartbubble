@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DT, Game, TUNE } from '../js/game.js';
 import {
   BTN,
   DEADZONE,
@@ -159,6 +160,78 @@ test('maps action buttons continuously and edge-triggers discrete actions', () =
   assert.equal(s.pressed.togglePalette, true);
 });
 
+test('holding Xbox Y or LB toggles Auto Mode once and puffs only on the normal beat', () => {
+  for (const button of [3, BTN.LB]) {
+    const input = new GamepadInput();
+    const game = new Game({ seed: 11 });
+    const auto = new Game({ seed: 11, auto: true });
+    const held = [makePad({ pressed: [button] })];
+    let puffs = 0;
+
+    for (let tick = 0; tick < 240; tick++) {
+      const state = input.poll(held, DT);
+      assert.equal(state.pressed.toggleAuto, tick === 0);
+      assert.equal(state.fart, false);
+      if (state.pressed.toggleAuto) game.toggleAuto();
+      game.step(state);
+      auto.step();
+      const shots = game.drain().filter((event) => event.t === 'fart');
+      assert.deepEqual(shots, auto.drain().filter((event) => event.t === 'fart'));
+      puffs += shots.length;
+    }
+
+    assert.ok(puffs > 1);
+    assert.equal(game.auto, true);
+    input.poll([makePad()], DT);
+    assert.equal(input.poll(held, DT).pressed.toggleAuto, true);
+  }
+});
+
+test('rapid Xbox Y re-toggles and manual fire share one bubble cooldown', () => {
+  const manualButtons = [BTN.X, BTN.B, BTN.RT];
+  for (const [beans, cooldown] of [[0, TUNE.FART_CD], [TUNE.BEANS_T, TUNE.FART_CD_BEANS]]) {
+    const input = new GamepadInput();
+    const game = new Game({ seed: 11 });
+    game.player.beans = beans;
+    let lastShot = -Infinity;
+    let beatShots = 0;
+    let manualShots = 0;
+
+    for (let tick = 0; tick < 120; tick++) {
+      const pressed = tick % 2 === 0 ? [BTN.Y] : [];
+      // Start with Auto Mode alone, then hold each manual binding in turn.
+      const manual = manualButtons[Math.floor((tick - 30) / 20)];
+      if (manual !== undefined) pressed.push(manual);
+      const state = input.poll([makePad({ pressed })], DT);
+      if (state.pressed.toggleAuto) game.toggleAuto();
+      game.step(state);
+
+      for (const event of game.drain().filter((event) => event.t === 'fart')) {
+        assert.ok((tick - lastShot) * DT >= cooldown, `shot at tick ${tick} followed tick ${lastShot}`);
+        lastShot = tick;
+        if (event.beat) beatShots++;
+        else manualShots++;
+      }
+    }
+
+    assert.ok(beatShots > 1);
+    assert.ok(manualShots > 1);
+  }
+});
+
+test('selecting another controller does not turn a held toggle or menu button into a new press', () => {
+  const input = new GamepadInput();
+  const first = makePad({ axes: [1, 0] });
+  const second = makePad({ index: 1, pressed: [BTN.Y, BTN.A, BTN.START, BTN.RB] });
+  assert.equal(input.poll([first, second]).gamepad, first);
+  const switched = input.poll([null, second]);
+  assert.equal(switched.gamepad, second);
+  assert.equal(switched.anyPressed, false);
+  assert.ok(Object.values(switched.pressed).every((pressed) => !pressed));
+  input.poll([null, makePad({ index: 1 })]);
+  assert.equal(input.poll([null, second]).pressed.toggleAuto, true);
+});
+
 test('suppressButtons prevents overlay confirm/back from leaking into gameplay', () => {
   const gp = new GamepadInput();
 
@@ -184,6 +257,8 @@ test('suppressButtons prevents overlay confirm/back from leaking into gameplay',
   s = gp.poll([makePad({ pressed: [BTN.B] })]);
   assert.equal(s.pressed.back, true);
   gp.suppressButtons();
+  assert.equal(gp.poll([makePad({ pressed: [BTN.B] })]).fart, false);
+  assert.equal(gp.poll([makePad({ pressed: [BTN.B, BTN.X] })]).fart, true);
   assert.equal(gp.poll([makePad({ pressed: [BTN.B] })]).fart, false);
   gp.poll([makePad()]);
   assert.equal(gp.poll([makePad({ pressed: [BTN.B] })]).fart, true);

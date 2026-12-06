@@ -115,8 +115,8 @@ export class Game {
   }
 
   toggleAuto(on = !this.auto) {
+    if (on && !this.auto) this.beat.reset();
     this.auto = on;
-    if (on) this.beat.reset();
     return this.auto;
   }
 
@@ -300,17 +300,16 @@ export class Game {
 
     // A tap just before the cooldown ends still fires the moment it can.
     if (inp.fart && !this.prevFart) p.fartBuf = TUNE.FART_BUFFER;
-    if ((inp.fart || p.fartBuf > 0) && p.fartCd <= 0) {
-      p.fartBuf = 0;
-      this.fart(false);
-    }
+    if (inp.fart || p.fartBuf > 0) this.fart();
   }
 
-  /** Puff a fart bubble (or twin spread with Baked Beans). `beat` farts ignore the manual cooldown. */
+  /** Puff a fart bubble (or twin spread with Baked Beans) when the shared cooldown is ready. */
   fart(beat = false) {
     const p = this.player;
+    if (p.fartCd > 0) return null;
     const mega = p.beans > 0;
-    if (!beat) p.fartCd = mega ? TUNE.FART_CD_BEANS : TUNE.FART_CD;
+    p.fartCd = mega ? TUNE.FART_CD_BEANS : TUNE.FART_CD;
+    p.fartBuf = 0;
     p.fartT = 0.22;
     p.squash = -0.22;
     p.vx -= p.face * 24; // recoil
