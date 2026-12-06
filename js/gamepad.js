@@ -25,6 +25,9 @@ export const TRIGGER_THRESHOLD = 0.35;
 export const NAV_REPEAT_DELAY = 0.36;
 export const NAV_REPEAT_RATE = 0.14;
 
+const FART_BUTTONS = [BTN.X, BTN.B, BTN.RT];
+const PLAY_BUTTONS = [BTN.A, ...FART_BUTTONS];
+const buttonThreshold = (index) => (index === BTN.LT || index === BTN.RT ? TRIGGER_THRESHOLD : 0.5);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const finite = (v) => (Number.isFinite(v) ? v : 0);
 
@@ -57,8 +60,7 @@ export function isGamepadActive(gp, deadzone = DEADZONE) {
   const buttons = gp.buttons;
   if (buttons) {
     for (let i = 0; i < buttons.length; i++) {
-      const threshold = i === BTN.LT || i === BTN.RT ? TRIGGER_THRESHOLD : 0.5;
-      if (buttonDown(gp, i, threshold)) return true;
+      if (buttonDown(gp, i, buttonThreshold(i))) return true;
     }
   }
   const stick = applyDeadzone(gp.axes?.[0], gp.axes?.[1], deadzone);
@@ -141,20 +143,10 @@ export class GamepadInput {
   }
 
   reset() {
-    this._prev = {
-      confirm: false,
-      back: false,
-      pause: false,
-      toggleAuto: false,
-      togglePalette: false,
-    };
-    this._prevButtons = [];
+    this._pads = new Map();
+    this._selectedIndex = null;
     this._navDir = 0;
     this._navTimer = 0;
-    this._lastRawJump = false;
-    this._lastRawFart = false;
-    this._suppressJump = false;
-    this._suppressFart = false;
   }
 
   /**
@@ -162,8 +154,11 @@ export class GamepadInput {
    * or pause-resume (B) does not immediately trigger a jump or fart on frame 1 of play.
    */
   suppressButtons() {
-    if (this._lastRawJump) this._suppressJump = true;
-    if (this._lastRawFart) this._suppressFart = true;
+    for (const { buttons, suppressed } of this._pads.values()) {
+      for (const button of PLAY_BUTTONS) {
+        if (buttons.has(button)) suppressed.add(button);
+      }
+    }
   }
 
   /** Poll the current GamepadList and advance repeat timers by `dt` seconds. */
@@ -174,69 +169,53 @@ export class GamepadInput {
       return emptyState();
     }
 
+    // Keep sampling other connected pads so selecting one mid-hold cannot create a new press.
+    const previous = this._pads.get(gp.index)?.buttons;
+    const nextPads = new Map();
+    for (let i = 0; i < pads.length; i++) {
+      const pad = pads[i];
+      if (!pad || pad.connected === false) continue;
+      const buttons = new Set();
+      const suppressed = this._pads.get(pad.index)?.suppressed ?? new Set();
+      for (let j = 0; j < (pad.buttons?.length ?? 0); j++) {
+        if (buttonDown(pad, j, buttonThreshold(j))) buttons.add(j);
+      }
+      for (const button of suppressed) {
+        if (!buttons.has(button)) suppressed.delete(button);
+      }
+      nextPads.set(pad.index, { buttons, suppressed });
+    }
+    this._pads = nextPads;
+    const { buttons, suppressed } = this._pads.get(gp.index);
+    const held = (button) => buttons.has(button);
+    const justPressed = (...indices) => indices.some(held) && !indices.some((button) => previous?.has(button));
+    const playing = (button) => held(button) && !suppressed.has(button);
+
     const stick = applyDeadzone(gp.axes?.[0], gp.axes?.[1], this.deadzone);
-    const dLeft = buttonDown(gp, BTN.LEFT);
-    const dRight = buttonDown(gp, BTN.RIGHT);
-    const dUp = buttonDown(gp, BTN.UP);
-    const dDown = buttonDown(gp, BTN.DOWN);
+    const dLeft = held(BTN.LEFT);
+    const dRight = held(BTN.RIGHT);
+    const dUp = held(BTN.UP);
+    const dDown = held(BTN.DOWN);
 
     const dpadX = (dRight ? 1 : 0) - (dLeft ? 1 : 0);
     const x = dpadX !== 0 ? dpadX : stick.x;
     const down = dDown || stick.y >= this.downThreshold;
 
-    const a = buttonDown(gp, BTN.A);
-    const b = buttonDown(gp, BTN.B);
-    const xBtn = buttonDown(gp, BTN.X);
-    const yBtn = buttonDown(gp, BTN.Y);
-    const lb = buttonDown(gp, BTN.LB);
-    const rb = buttonDown(gp, BTN.RB);
-    const rt = buttonDown(gp, BTN.RT, TRIGGER_THRESHOLD);
-    const select = buttonDown(gp, BTN.SELECT);
-    const start = buttonDown(gp, BTN.START);
-
-    const rawJump = a;
-    const rawFart = xBtn || b || rt;
-    this._lastRawJump = rawJump;
-    this._lastRawFart = rawFart;
-    if (!rawJump) this._suppressJump = false;
-    if (!rawFart) this._suppressFart = false;
-
-    const jump = rawJump && !this._suppressJump;
-    const fart = rawFart && !this._suppressFart;
-
-    const cur = {
-      confirm: a,
-      back: b,
-      pause: start,
-      toggleAuto: yBtn || lb,
-      togglePalette: select || rb,
-    };
     const pressed = {
-      confirm: cur.confirm && !this._prev.confirm,
-      back: cur.back && !this._prev.back,
-      pause: cur.pause && !this._prev.pause,
-      toggleAuto: cur.toggleAuto && !this._prev.toggleAuto,
-      togglePalette: cur.togglePalette && !this._prev.togglePalette,
+      confirm: justPressed(BTN.A),
+      back: justPressed(BTN.B),
+      pause: justPressed(BTN.START),
+      toggleAuto: justPressed(BTN.Y, BTN.LB),
+      togglePalette: justPressed(BTN.SELECT, BTN.RB),
     };
-    this._prev = cur;
-
-    // Detect any button transition up -> down (for unlocking Web Audio).
     let anyPressed = false;
-    let anyHeld = false;
-    const buttons = gp.buttons || [];
-    const nextButtons = new Array(buttons.length);
-    for (let i = 0; i < buttons.length; i++) {
-      const threshold = i === BTN.LT || i === BTN.RT ? TRIGGER_THRESHOLD : 0.5;
-      const isDown = buttonDown(gp, i, threshold);
-      nextButtons[i] = isDown;
-      if (isDown) {
-        anyHeld = true;
-        if (!this._prevButtons[i]) anyPressed = true;
-      }
+    for (const button of buttons) {
+      if (!previous?.has(button)) anyPressed = true;
     }
-    this._prevButtons = nextButtons;
 
     // Menu Up/Down navigation with initial delay and steady repeat rate.
+    if (gp.index !== this._selectedIndex) this._navDir = 0;
+    this._selectedIndex = gp.index;
     const upNav = dUp || stick.y <= -this.navThreshold;
     const downNav = dDown || stick.y >= this.navThreshold;
     const dir = (downNav ? 1 : 0) - (upNav ? 1 : 0);
@@ -256,7 +235,7 @@ export class GamepadInput {
       }
     }
 
-    const active = anyHeld || stick.x !== 0 || stick.y !== 0;
+    const active = buttons.size > 0 || stick.x !== 0 || stick.y !== 0;
     return {
       connected: true,
       active,
@@ -264,8 +243,8 @@ export class GamepadInput {
       gamepad: gp,
       x,
       down,
-      jump,
-      fart,
+      jump: playing(BTN.A),
+      fart: FART_BUTTONS.some(playing),
       pressed,
       nav,
     };
