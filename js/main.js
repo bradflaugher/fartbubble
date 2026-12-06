@@ -49,26 +49,14 @@ const coarse = window.matchMedia('(pointer: coarse)');
 function markTouch() {
   clearGamepadFocus();
   if (document.body.classList.contains('touch') && !document.body.classList.contains('gamepad')) return;
-  const wasGamepad = document.body.classList.contains('gamepad');
   document.body.classList.remove('gamepad');
-  if (wasGamepad) wakeDockHint();
   document.body.classList.add('touch');
   layout();
 }
-let dockHintTimer = 0;
-function wakeDockHint() {
-  const el = $('dock-hint');
-  if (!el) return;
-  el.classList.remove('is-dimmed');
-  clearTimeout(dockHintTimer);
-  dockHintTimer = setTimeout(() => el.classList.add('is-dimmed'), 6000);
-}
-
 function markGamepad() {
   if (document.body.classList.contains('gamepad') && !document.body.classList.contains('touch')) return;
   document.body.classList.remove('touch');
   document.body.classList.add('gamepad');
-  wakeDockHint();
   releaseJoy();
   pad.jump = false;
   pad.fart = false;
@@ -215,7 +203,6 @@ function setMode(next) {
   setPressed('btn-pause', mode === 'paused');
   $('btn-pause').setAttribute('aria-label', mode === 'paused' ? 'Resume' : 'Pause');
   document.body.classList.toggle('playing', mode === 'play');
-  if (mode === 'play') wakeDockHint();
   resetInput();
   clearGamepadFocus();
   if (document.body.classList.contains('gamepad')) {
@@ -395,9 +382,7 @@ function readInput() {
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   unlockAudioFromGesture(e);
-  const wasGamepad = document.body.classList.contains('gamepad');
   document.body.classList.remove('gamepad');
-  if (wasGamepad) wakeDockHint();
   clearGamepadFocus();
   const c = e.code;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(c)) e.preventDefault();
