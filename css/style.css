@@ -237,9 +237,21 @@ h2 {
 .hint-touch, .hint-gamepad { display: none; }
 body.touch .hint-touch { display: block; }
 body.touch .hint-keys { display: none; }
-body.gamepad .hint-gamepad { display: block; }
+body.gamepad .hint-gamepad {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 5px 10px;
+  max-width: 100%;
+}
 body.gamepad .hint-keys, body.gamepad .hint-touch { display: none; }
-@media (min-width: 640px) { .hint-keys, .hint-gamepad { white-space: nowrap; } }
+.hint-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
 .gp-btn {
   display: inline-flex;
   align-items: center;
