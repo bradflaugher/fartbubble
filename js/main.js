@@ -322,7 +322,15 @@ function activateGamepadFocus() {
 
 function pollGamepad(dt) {
   gpState = gamepad.poll(navigator.getGamepads?.(), dt);
-  if (!gpState.connected) return;
+  if (!gpState.connected) {
+    if (document.body.classList.contains('gamepad')) {
+      document.body.classList.remove('gamepad');
+      clearGamepadFocus();
+      if (coarse.matches) document.body.classList.add('touch');
+      layout();
+    }
+    return;
+  }
   if (gpState.active) {
     const wasGamepad = document.body.classList.contains('gamepad');
     markGamepad();
@@ -538,7 +546,13 @@ for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) {
   window.addEventListener(type, unlockAudioFromGesture, { passive: true });
 }
 
-window.addEventListener('pointerdown', clearGamepadFocus, { passive: true });
+window.addEventListener('pointerdown', (e) => {
+  clearGamepadFocus();
+  if (e.pointerType !== 'touch' && document.body.classList.contains('gamepad')) {
+    document.body.classList.remove('gamepad');
+    layout();
+  }
+}, { passive: true });
 
 // ----------------------------------------------- title-screen attract bot
 function botInput(g) {
