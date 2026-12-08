@@ -20,7 +20,7 @@ export const TUNE = {
   CHILI_T: 2.2, CHILI_V: 250, CHILI_BUBBLE_CD: 0.32,
   HYPE_T: 2.5, HYPE_MOVE: 1.18,
   NOVA_R: 64,
-  SLUDGE_START: 70, SLUDGE_LEASH: 165, SLUDGE_SPEED: 5,
+  SLUDGE_START: 70, SLUDGE_LEASH: 165, SLUDGE_MARGIN: 32, SLUDGE_SPEED: 5,
   COIN: 200, COIN_FLOAT: 50, PIZZA_FULL: 500, M_SCORE: 20,
   HITSTOP_CHAIN: 2, HITSTOP_HURT: 3, // impact freeze, in 1/60 s ticks
   CAM_RATE: 9, CAM_FOCUS: 0.5, PIG_MID: 8,
@@ -72,6 +72,7 @@ export class Game {
     this.bestCombo = 0;
     this.pops = 0;
     this.maxM = 0;
+    this.bestY = 0;
     this.zone = 0;
     this.nextId = 1;
     this.player = {
@@ -221,6 +222,11 @@ export class Game {
     return this.player.y - TUNE.PIG_MID - this.viewH * this.focus;
   }
 
+  /** Keep the rising-sludge leash safely below the visible viewport on tall portrait screens too. */
+  _sludgeLeash() {
+    return Math.max(TUNE.SLUDGE_LEASH, Math.ceil(this.viewH * (1 - this.focus) + TUNE.SLUDGE_MARGIN));
+  }
+
   _player(dt, inp) {
     const p = this.player;
     const jumpPressed = !!inp.jump && !this.prevJump;
@@ -298,9 +304,9 @@ export class Game {
     }
     p.airT = p.onGround ? 0 : p.airT + dt;
 
-    // A tap just before the cooldown ends still fires the moment it can.
+    // Edge-triggered fart: one bubble per press (a tap just before cooldown ends still buffers).
     if (inp.fart && !this.prevFart) p.fartBuf = TUNE.FART_BUFFER;
-    if (inp.fart || p.fartBuf > 0) this.fart();
+    if (p.fartBuf > 0) this.fart();
   }
 
   /** Puff a fart bubble (or twin spread with Baked Beans) when the shared cooldown is ready. */
@@ -698,6 +704,7 @@ export class Game {
   _progress(dt) {
     const p = this.player;
     // Altitude score and zone banners.
+    if (p.y < this.bestY) this.bestY = p.y;
     const m = Math.floor(-p.y / PX_PER_M);
     if (m > this.maxM) {
       this.score += (m - this.maxM) * TUNE.M_SCORE;
@@ -709,12 +716,13 @@ export class Game {
       }
     }
 
-    // Rising sludge: slow creep plus a leash so it never falls far behind.
+    // Rising sludge: slow creep plus an off-screen leash so it never falls far behind
+    // without visibly jumping up on tall portrait screens.
     if (!this.demo) {
       if (!this.sludgeOn && (this.maxM >= 4 || this.time > 6)) this.sludgeOn = true;
       if (this.sludgeOn) {
         this.sludgeY -= (TUNE.SLUDGE_SPEED + this.zone * 1.2) * dt;
-        this.sludgeY = Math.min(this.sludgeY, -this.maxM * PX_PER_M + TUNE.SLUDGE_LEASH);
+        this.sludgeY = Math.min(this.sludgeY, this.bestY + this._sludgeLeash());
       }
       if (p.y > this.sludgeY + 3) {
         // Sludge burns straight through post-hit invulnerability (only the chili jet is
