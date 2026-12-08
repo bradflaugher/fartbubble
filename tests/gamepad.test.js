@@ -199,9 +199,9 @@ test('rapid Xbox Y re-toggles and manual fire share one bubble cooldown', () => 
 
     for (let tick = 0; tick < 120; tick++) {
       const pressed = tick % 2 === 0 ? [BTN.Y] : [];
-      // Start with Auto Mode alone, then hold each manual binding in turn.
+      // Start with Auto Mode alone, then tap each manual binding in turn.
       const manual = manualButtons[Math.floor((tick - 30) / 20)];
-      if (manual !== undefined) pressed.push(manual);
+      if (manual !== undefined && tick % 2 === 1) pressed.push(manual);
       const state = input.poll([makePad({ pressed })], DT);
       if (state.pressed.toggleAuto) game.toggleAuto();
       game.step(state);
@@ -216,6 +216,19 @@ test('rapid Xbox Y re-toggles and manual fire share one bubble cooldown', () => 
 
     assert.ok(beatShots > 1);
     assert.ok(manualShots > 1);
+  }
+
+  // Holding any gamepad fart button shoots once (never acts as a turbo button).
+  for (const button of manualButtons) {
+    const input = new GamepadInput();
+    const game = new Game({ seed: 11 });
+    let shots = 0;
+    for (let tick = 0; tick < 60; tick++) {
+      const state = input.poll([makePad({ pressed: [button] })], DT);
+      game.step(state);
+      shots += game.drain().filter((event) => event.t === 'fart').length;
+    }
+    assert.equal(shots, 1, `holding gamepad button ${button} fires only one bubble`);
   }
 });
 

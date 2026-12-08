@@ -84,10 +84,19 @@ test('a fart bubble shoots forward, then floats upward', () => {
   const y1 = b.y;
   run(g, 30);
   assert.ok(b.y < y1 && y1 <= y0, 'now rising');
-  // Holding fart respects the cooldown.
+  // Holding fart shoots only once (no turbo auto-fire).
   const held = arena();
-  const n = of(run(held, 60, { fart: true }), 'fart').length;
-  assert.ok(n >= 3 && n <= Math.ceil(1 / TUNE.FART_CD) + 1);
+  assert.equal(of(run(held, 60, { fart: true }), 'fart').length, 1, 'holding fart fires one bubble');
+  // Releasing and pressing again fires a second bubble once cooldown elapses.
+  run(held, 1, { fart: false });
+  assert.equal(of(run(held, 1, { fart: true }), 'fart').length, 1, 'a fresh press fires again');
+  // Repeated rapid taps still respect the cooldown.
+  const tapped = arena();
+  let tapFarts = 0;
+  for (let i = 0; i < 60; i++) {
+    tapFarts += of(run(tapped, 1, { fart: i % 2 === 0 }), 'fart').length;
+  }
+  assert.ok(tapFarts >= 3 && tapFarts <= Math.ceil(1 / TUNE.FART_CD) + 1);
 });
 
 test('a fart bubble traps an enemy, which floats up wiggling inside', () => {
@@ -309,8 +318,14 @@ test('pickups: coin, pizza, beans and chili', () => {
 
   give('beans');
   assert.ok(g.player.beans > 0);
-  const rapid = of(run(g, 60, { fart: true }), 'fart');
-  assert.ok(rapid.length > 5 && rapid.every((e) => e.mega), 'beans mean rapid mega-farts');
+  // Holding still fires only one mega-fart; rapid tapping uses the shorter beans cooldown.
+  assert.equal(of(run(g, 20, { fart: true }), 'fart').length, 1, 'beans do not turn hold into turbo');
+  run(g, 1, { fart: false });
+  const rapid = [];
+  for (let i = 0; i < 60; i++) {
+    rapid.push(...of(run(g, 1, { fart: i % 2 === 0 }), 'fart'));
+  }
+  assert.ok(rapid.length > 5 && rapid.every((e) => e.mega), 'beans mean rapid mega-farts when tapping');
 
   const y = g.player.y;
   give('chili');
@@ -385,6 +400,27 @@ test('rising sludge applies pressure, burps the pig upward, and can end the run'
   const idle = arena();
   run(idle, 60 * 60);
   assert.equal(idle.state, 'over');
+});
+
+test('portrait mobile sludge leash stays smoothly off-screen while climbing fast', () => {
+  const g = arena({ viewH: 362, focus: 0.47 });
+  // Simulate a steady fast climb (2.5 px/tick) well ahead of the sludge's base creep speed.
+  let maxJump = 0;
+  for (let step = 0; step < 120; step++) {
+    g.enemies.length = 0;
+    g.pickups.length = 0;
+    const prev = g.sludgeY;
+    g.player.vy = -150;
+    g.camY = g._camTarget();
+    run(g, 1);
+    const delta = prev - g.sludgeY;
+    if (g.sludgeOn) maxJump = Math.max(maxJump, delta);
+    const viewBottom = g.camY + g.viewH;
+    if (g.altitude >= 12) {
+      assert.ok(g.sludgeY > viewBottom, `sludge (${g.sludgeY.toFixed(1)}) stays below portrait viewport (${viewBottom.toFixed(1)}) while climbing fast`);
+    }
+  }
+  assert.ok(maxJump < 4, `sludge rises smoothly without 16px jumps (max step ${maxJump.toFixed(2)}px)`);
 });
 
 test('the title-screen demo never dies or floods', () => {
